@@ -16,6 +16,7 @@ import { buildVelociraptor, poseVelociraptor, RAPTOR_PALETTES, RAPTOR_VIEW } fro
 import { buildKitsune, KITSUNE_PALETTES, KITSUNE_VIEW, poseKitsune } from "@domain/kitsune";
 import { buildWillow, poseWillow, WILLOW_PALETTES, WILLOW_VIEW } from "@domain/willow";
 import { ANUBIS_SET_PALETTES, ANUBIS_SET_VIEW, buildAnubisSet, poseAnubisSet } from "@domain/anubisSet";
+import { buildZeusHades, poseZeusHades, ZEUS_HADES_PALETTES, ZEUS_HADES_VIEW } from "@domain/zeusHades";
 import { buildWitch, poseWitch, WITCH_PALETTES, WITCH_VIEW } from "@domain/witch";
 import { buildHalloween, HALLOWEEN_PALETTES, HALLOWEEN_VIEW, poseHalloween } from "@domain/halloween";
 
@@ -206,5 +207,16 @@ export const anubis: Creature = {
   view: ANUBIS_SET_VIEW,
 };
 
-export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow, anubis];
+export const zeusHades: Creature = {
+  id: "zeus",
+  category: "Myth",
+  name: "Zeus & Hades",
+  quote: "We drew lots for the universe. He got the sky; I got everyone who has ever died. Guess whose kingdom is still growing.",
+  palettes: ZEUS_HADES_PALETTES,
+  build: buildZeusHades,
+  pose: poseZeusHades,
+  view: ZEUS_HADES_VIEW,
+};
+
+export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow, anubis, zeusHades];
 export const creatureById = (id: string): Creature => CREATURES.find((c) => c.id === id) ?? trex;

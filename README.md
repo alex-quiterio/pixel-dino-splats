@@ -50,13 +50,16 @@ No WebGL. No runtime dependencies. Just soft blobs of light, squeezed into a han
 ### Anubis & Set (the weighing of the heart: Anubis steadies the scales of Ma'at as the heart see-saws against the feather of truth, Set glares across with his was-sceptre in a whirl of desert sand, beneath painted lotus columns, a winged sun and the pyramids)
 ![duat anubis & set turntable](assets/anubis-duat.png)
 
+### Zeus & Hades (a floating island split down a glowing seam: on the marble half Zeus winds back a crackling thunderbolt and the storm answers with lightning, his eagle flaring its wings on a broken Doric column; on the basalt half Hades broods on a skull-crested throne with bident and pomegranate, three-headed Cerberus snarling at his feet, souls rising, the Styx pouring off the edge past Charon's skiff)
+![olympus zeus & hades turntable](assets/zeus-olympus.png)
+
 ### Witch's Hollow (cast shadows: the fire throws the witch's shadow across her cottage, the moon throws the cottage's across the clearing)
 ![hollow witch's hollow turntable](assets/witch-hollow.png)
 
 ### Willow Pond (the engine showcase: ~160k splats on a floating meadow island. 50k grass blades sway in rolling gusts, a weeping willow hangs 20k leaf strokes and throws a dappled shadow, and a grey heron laid feather by feather out of oriented strokes stands in a pond that reflects it, then lunges at a fish)
 ![spring willow pond turntable](assets/willow-spring.png)
 
-<sub>more colourways in <a href="assets">assets/</a>: T-Rex (moss, lagoon, grape, ember), squid (coral, violet, kelp), stag (ember, frost, toxic), cats (ginger-black, ginger-grey, butter-black), elephant (savanna, rose, twilight), stegosaurus (fern, dusk, sand), velociraptor (steppe, forest, ash), haunted graveyard (wraith, ectoplasm, bloodmoon), eagle & crow (bald, golden, slate), witch's hollow (hollow, nightshade, frostbite), kitsune (kyubi, inari, yako), willow pond (spring, autumn, moonlit), anubis & set (duat, khamsin, eclipse)</sub>
+<sub>more colourways in <a href="assets">assets/</a>: T-Rex (moss, lagoon, grape, ember), squid (coral, violet, kelp), stag (ember, frost, toxic), cats (ginger-black, ginger-grey, butter-black), elephant (savanna, rose, twilight), stegosaurus (fern, dusk, sand), velociraptor (steppe, forest, ash), haunted graveyard (wraith, ectoplasm, bloodmoon), eagle & crow (bald, golden, slate), witch's hollow (hollow, nightshade, frostbite), kitsune (kyubi, inari, yako), willow pond (spring, autumn, moonlit), anubis & set (duat, khamsin, eclipse), zeus & hades (olympus, titanomachy, asphodel)</sub>
 
 </div>
 
@@ -101,7 +104,7 @@ bun run cli:export -- --creature squid --seed 1   # sprite sheet + .ply -> out/
 bun run web:build                  # static site -> dist/
 ```
 
-CLI options: `--creature` (`trex` | `squid` | `stag` | `cats` | `elephant` | `stegosaurus` | `dragon` | `velociraptor` | `halloween` | `penrose` | `torus` | `mobius` | `eagle` | `witch` | `kitsune` | `willow` | `anubis`), `--seed`, `--size` (px per frame, default 96), `--frames` (default 8), `--scale` (PNG upscale, default 4), `--out`.
+CLI options: `--creature` (`trex` | `squid` | `stag` | `cats` | `elephant` | `stegosaurus` | `dragon` | `velociraptor` | `halloween` | `penrose` | `torus` | `mobius` | `eagle` | `witch` | `kitsune` | `willow` | `anubis` | `zeus`), `--seed`, `--size` (px per frame, default 96), `--frames` (default 8), `--scale` (PNG upscale, default 4), `--out`.
 
 Checks: `bun test` · `bun run lint` · `bun run typecheck`
 
@@ -118,7 +121,7 @@ Checks: `bun test` · `bun run lint` · `bun run typecheck`
 ## 🗂 Layout
 
 ```
-src/domain          splats, palettes, creatures (trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow, anubis & set) + sculpting helper, shadow maps, projection math (pure)
+src/domain          splats, palettes, creatures (trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow, anubis & set, zeus & hades) + sculpting helper, shadow maps, projection math (pure)
 src/application     scene building, pixel renderer, turntable use cases
 src/infrastructure  PNG + PLY encoders
 apps/cli            sprite-sheet / PLY export
