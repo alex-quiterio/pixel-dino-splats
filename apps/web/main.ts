@@ -9,7 +9,18 @@ const frameEl = $("frame");
 
 let creature = CREATURES[0]!;
 let seed = 0;
-let size = Number($<HTMLSelectElement>("res").value); // 512 by default, up to 1024
+let size = Number($<HTMLSelectElement>("res").value); // the resolution picked in the menu (512 by default, up to 2048)
+
+/**
+ * Never render more pixels than the screen can show: the square's on-screen width times the device pixel
+ * ratio. Picking 2048 on a square shown 620px wide on a 2x display renders 1240, which looks the same.
+ */
+let cssWidth = 0;
+new ResizeObserver(([entry]) => {
+  cssWidth = entry?.contentRect.width ?? cssWidth;
+}).observe(canvas);
+const screenCap = () => (cssWidth > 0 ? Math.max(48, Math.round(cssWidth * (window.devicePixelRatio || 1))) : Infinity);
+const renderSize = () => Math.min(size, screenCap());
 let yaw = 0.35;
 let pitch = creature.view.pitch;
 let zoom = 1;
@@ -34,10 +45,11 @@ function labels() {
 let lastPixelText = "";
 let smoothMs = 0;
 let lastMsTick = -1;
-function showPixels(data: Uint8ClampedArray) {
+function showPixels(data: Uint8ClampedArray, s: number) {
   let lit = 0;
   for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) lit++;
-  const text = `${size}×${size} = ${(size * size).toLocaleString()} px (${lit.toLocaleString()} lit)`;
+  const capped = s < size ? ` (capped from ${size}: your screen shows ${s})` : "";
+  const text = `${s}×${s} = ${(s * s).toLocaleString()} px${capped} (${lit.toLocaleString()} lit)`;
   if (text !== lastPixelText) {
     $("pixels").textContent = text;
     lastPixelText = text;
@@ -55,7 +67,7 @@ let frameNo = 0;
 let job: { frame: number; size: number; queue: BandRequest[]; pending: number; pixels: Uint8ClampedArray<ArrayBuffer>; started: number } | undefined;
 
 function startFrame(now: number) {
-  const s = size;
+  const s = renderSize();
   // Small frames aren't worth splitting; big ones get a few bands per worker so the load evens out.
   const bands = s < 192 ? 1 : Math.min(WORKERS * 3, Math.ceil(s / 32));
   const base: Omit<BandRequest, "rows"> = { frame: ++frameNo, id: creature.id, seed, size: s, yaw, pitch, zoom, t: now / 1000 };
@@ -74,7 +86,7 @@ function finishFrame(j: NonNullable<typeof job>, splats: number) {
     canvas.height = j.size;
   }
   ctx.putImageData(new ImageData(j.pixels, j.size, j.size), 0, 0);
-  showPixels(j.pixels);
+  showPixels(j.pixels, j.size);
   $("count").textContent = String(splats);
   smoothMs = smoothMs * 0.8 + (performance.now() - j.started) * 0.2;
   const now = performance.now();
