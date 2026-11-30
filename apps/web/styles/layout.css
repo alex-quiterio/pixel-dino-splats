@@ -53,7 +53,10 @@ body { overflow: hidden; }
   container-type: size;
 }
 .frame {
-  /* the biggest square that fits the space left over */
+  /* the biggest square that fits the space left over (the first pair is for browsers without container units) */
+  width: min(100%, 62vh);
+  height: auto;
+  aspect-ratio: 1;
   width: min(100cqw, 100cqh);
   height: min(100cqw, 100cqh);
   background: linear-gradient(#3a2a58, #6b3f6e);

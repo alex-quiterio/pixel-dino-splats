@@ -48,7 +48,9 @@ function showPixels(data: Uint8ClampedArray) {
 // band off a queue (the busy middle of the picture doesn't hold everyone up), and the page only asks for
 // the next frame once every band of the last one has landed.
 const WORKERS = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
-const workers = Array.from({ length: WORKERS }, () => new Worker("./renderWorker.js", { type: "module" }));
+/** Set by the build to the worker's content-hashed file name. */
+declare const RENDER_WORKER_URL: string;
+const workers = Array.from({ length: WORKERS }, () => new Worker(RENDER_WORKER_URL, { type: "module" }));
 let frameNo = 0;
 let job: { frame: number; size: number; queue: BandRequest[]; pending: number; pixels: Uint8ClampedArray<ArrayBuffer>; started: number } | undefined;
 
