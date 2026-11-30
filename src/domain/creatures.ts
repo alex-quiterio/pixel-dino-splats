@@ -13,6 +13,7 @@ import { buildMobius, MOBIUS_PALETTES, MOBIUS_VIEW, poseMobius } from "@domain/m
 import { buildEagleCrow, EAGLE_PALETTES, EAGLE_VIEW, poseEagleCrow } from "@domain/eagleCrow";
 import { buildTRex } from "@domain/trex";
 import { buildVelociraptor, poseVelociraptor, RAPTOR_PALETTES, RAPTOR_VIEW } from "@domain/velociraptor";
+import { buildWitch, poseWitch, WITCH_PALETTES, WITCH_VIEW } from "@domain/witch";
 import { buildHalloween, HALLOWEEN_PALETTES, HALLOWEEN_VIEW, poseHalloween } from "@domain/halloween";
 
 export const trex: Creature = {
@@ -158,5 +159,16 @@ export const eagle: Creature = {
   view: EAGLE_VIEW,
 };
 
-export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle];
+export const witch: Creature = {
+  id: "witch",
+  category: "Spooky",
+  name: "Witch's Hollow",
+  quote: "Eye of newt? Darling, I've been out of newt since Tuesday. We improvise.",
+  palettes: WITCH_PALETTES,
+  build: buildWitch,
+  pose: poseWitch,
+  view: WITCH_VIEW,
+};
+
+export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch];
 export const creatureById = (id: string): Creature => CREATURES.find((c) => c.id === id) ?? trex;

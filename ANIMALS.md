@@ -16,6 +16,7 @@ The T-Rex and the squid proved the recipe: ellipsoid shells → seeded gaussians
 - [x] **Impossible triangle** (Penrose beams that only close from one camera angle; also the app logo)
 - [x] **Möbius strip** (one-sided twisted band, with an ant that laps it and ends up "upside down")
 - [x] **Eagle & crow** (barred, scalloped feathers, hooked beak vs. stout bristled one, fanned primaries and tails, wing flare, head turn, cawing, drifting feathers, perched on a weathered snag)
+- [x] **Witch's Hollow** (crooked half-timbered cottage with sagging thatch, a witch stirring a cauldron over a real fire, firelight and moonlight with cast shadows, black cat, spellbook, jar of eyes, witch bottles, toadstool ring, bats)
 - [x] **Tree of life torus** (standing stone ring, roots and branches grafted into it, orbs circling the rim)
 
 ## Same skeleton, new silhouettes (easy)
@@ -50,5 +51,5 @@ The T-Rex and the squid proved the recipe: ellipsoid shells → seeded gaussians
 ## Engine upgrades the zoo will need
 - Rotated gaussians (full quaternion rotation in the 3DGS export too).
 - Additive/emissive blend mode for glow.
-- Multi-creature scenes and a ground shadow.
+- Multi-creature scenes and a ground shadow (cast shadows done: see `src/domain/shadow.ts`, used by the Witch's Hollow).
 - GIF / sprite-sheet animation export.

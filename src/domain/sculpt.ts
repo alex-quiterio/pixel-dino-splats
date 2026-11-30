@@ -15,7 +15,8 @@ export type ColorFn = (n: Vec3, p: Vec3, band: number) => Rgb;
 type Rig = Splat["rig"];
 
 /** Small toolkit for growing splats on ellipsoid shells, limbs and loose dots. */
-export function createSculptor(rng: Rng, density: number) {
+export function createSculptor(rng: Rng, initialDensity: number) {
+  let density = initialDensity;
   const splats: Splat[] = [];
 
   function shell(center: Vec3, radii: Vec3, color: ColorFn, rig?: Rig, size?: number): void {
@@ -59,5 +60,10 @@ export function createSculptor(rng: Rng, density: number) {
     splats.push({ position, scale: [r, r * (opts.tall ?? 1), r], color, opacity: opts.opacity ?? 1, ...(opts.rig ? { rig: opts.rig } : {}) });
   }
 
-  return { splats, shell, limb, dot: dotAt };
+  /** Splats per unit of shell area from here on: spend detail where the eye lands. */
+  const setDensity = (d: number) => {
+    density = d;
+  };
+
+  return { splats, shell, limb, dot: dotAt, setDensity };
 }
