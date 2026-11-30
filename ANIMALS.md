@@ -15,7 +15,7 @@ The T-Rex and the squid proved the recipe: ellipsoid shells → seeded gaussians
 - [x] **Haunted graveyard** (hooded wraith with bone hands, wailing spirits rising from graves, clawing hands, open crypt spilling ghost-light, gibbet cage, red-eyed ravens, circling skulls, rotting jack-o'-lanterns, fog)
 - [x] **Impossible triangle** (Penrose beams that only close from one camera angle; also the app logo)
 - [x] **Möbius strip** (one-sided twisted band, with an ant that laps it and ends up "upside down")
-- [x] **Eagle & crow** (barred, scalloped feathers, hooked beak vs. stout bristled one, fanned primaries and tails, wing flare, head turn, cawing, drifting feathers, perched on a weathered snag)
+- [x] **Eagle & crow** (shingled pale-fringed feathers with shafts, eyes with rim, iris and catchlight under a jutting brow, cere, gape line and overhanging hook; glossy purple-blue crow with nasal bristles and throat hackles; curved talons; hooked beak vs. stout bristled one, fanned primaries and tails, wing flare, head turn, cawing, drifting feathers, perched on a weathered snag)
 - [x] **Witch's Hollow** (crooked half-timbered cottage with sagging thatch, a witch stirring a cauldron over a real fire, firelight and moonlight with cast shadows, black cat, spellbook, jar of eyes, witch bottles, toadstool ring, bats)
 - [x] **Tree of life torus** (standing stone ring, roots and branches grafted into it, orbs circling the rim)
 

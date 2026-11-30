@@ -12,14 +12,15 @@ const HOOD = ramp("#2a2a32", "#4a4a58", "#767686", "#a8a8b8");
 
 /**
  * body = main plumage, belly = pale head / tail (or golden nape), plate = dark flight feathers.
- * extras = [beak & feet x4, bark x4, crow x4, hooded-crow grey x4, eagle iris, crow iris, lichen]
+ * extras = [beak & feet x4, bark x4, crow x4, hooded-crow grey x4, eagle iris, crow iris, lichen,
+ *           crow gloss purple, crow gloss blue, bare eye-ring skin, talon]
  */
 const mk = (name: string, body: string[], belly: string[], plate: string[], wood: string[]): Palette => ({
   name,
   body: ramp(...body),
   belly: ramp(...belly),
   plate: ramp(...plate),
-  extras: [...YELLOW, ...ramp(...wood), ...CROW, ...HOOD, hex("#e8a010"), hex("#3a2428"), hex("#6a9a4a")],
+  extras: [...YELLOW, ...ramp(...wood), ...CROW, ...HOOD, hex("#f4d040"), hex("#3a2428"), hex("#6a9a4a"), hex("#3e2c6a"), hex("#1e4a6e"), hex("#4a4238"), hex("#1a1614")],
   ...common,
 });
 
@@ -75,7 +76,7 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
   const WOOD = X.slice(4, 8);
   const CRW = X.slice(8, 12);
   const HD = X.slice(12, 16);
-  const [EAGLE_IRIS, CROW_IRIS, LICHEN] = [X[16]!, X[17]!, X[18]!];
+  const [EAGLE_IRIS, CROW_IRIS, LICHEN, GLOSS_P, GLOSS_B, EYE_RING, TALON] = [X[16]!, X[17]!, X[18]!, X[19]!, X[20]!, X[21]!, X[22]!];
   const hooded = palette.name === "slate";
   const whiteHead = palette.name !== "golden";
   const whiteTail = palette.name === "bald";
@@ -101,20 +102,39 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
       return r < 0.07 ? clampBand(b + 1) : r < 0.13 ? clampBand(b - 1) : b;
     };
 
-    /** Eagle: dark brown with scalloped breast, white (or golden) head. Crow: glossy black, grey if hooded. */
+    /**
+     * Shingled feather cells: rows run down the body, alternate rows offset by half a feather.
+     * Returns +1 on a feather's pale rounded fringe, -1 on its dark shaft and hidden base, 0 elsewhere.
+     */
+    const featherCell = (p: Vec3, size: number): number => {
+      const v = p[1] / size;
+      const row = Math.floor(v);
+      const around = Math.atan2(p[2], p[0] + 0.35) * 0.65; // arc length around the body, so columns wrap the flanks too
+      const u = around / (size * 0.85) + (row & 1) * 0.5;
+      const cu = u - Math.floor(u) - 0.5;
+      const cv = v - row; // 0 at the feather's tip (feathers point down), 1 at its base
+      if (cv < 0.2 + 1.1 * cu * cu) return 1;
+      if (Math.abs(cu) < 0.06 && cv > 0.3) return -1;
+      if (cv > 0.86) return -1;
+      return 0;
+    };
+
+    /** Eagle: dark brown, every feather pale-fringed; white (or golden) head with fine streaks. Crow: black with a purple-blue gloss. */
     const plumage: Colour = (_n, p, b) => {
       const m = noise(p);
-      const bb = clampBand(b + (m > 0.42 ? 1 : m < -0.42 ? -1 : 0));
+      const head = p[1] > 2.3 && p[0] > -0.1;
+      const cell = featherCell(p, head ? 0.085 : 0.13);
       if (crow) {
-        if (hooded && p[1] < 2.3 && p[1] > 0.5) return HD[bb]!;
-        return CRW[clampBand(bb + (b >= 2 && m > 0.2 ? 1 : 0))]!;
+        if (hooded && p[1] < 2.3 && p[1] > 0.5) return HD[clampBand(b + (cell > 0 ? 1 : cell < 0 ? -1 : 0))]!;
+        // structural gloss: lit feather fringes flash purple or blue
+        if (b >= 2 && cell > 0) return m > 0 ? GLOSS_P : GLOSS_B;
+        return CRW[clampBand(b + (cell < 0 ? -1 : 0) + (b >= 2 && m > 0.35 ? 1 : 0))]!;
       }
-      if (whiteHead && p[1] > 2.3 && p[0] > -0.1) return palette.belly[clampBand(b + (m > 0.5 ? 1 : m < -0.5 ? -1 : 0))]!;
-      if (golden && p[1] > 2.4 && p[0] < 0.55) return palette.belly[bb]!;
-      const scallop = Math.sin(p[1] * 14 + Math.sin(p[2] * 9) * 0.8);
-      if (scallop > 0.55) return palette.body[clampBand(bb + 1)]!;
-      if (scallop < -0.72) return palette.plate[bb]!;
-      return palette.body[bb]!;
+      if (whiteHead && head) return palette.belly[clampBand(b + (cell < 0 ? -1 : 0) + (m < -0.55 ? -1 : 0))]!;
+      if (golden && p[1] > 2.4 && p[0] < 0.55) return palette.belly[clampBand(b + (cell > 0 ? 1 : cell < 0 ? -1 : 0))]!;
+      if (cell > 0) return palette.body[clampBand(b + 1)]!;
+      if (cell < 0) return palette.plate[clampBand(b)]!;
+      return palette.body[clampBand(b + (m > 0.5 ? 1 : m < -0.5 ? -1 : 0))]!;
     };
 
     /** Shingled contour feathers on an ellipsoid, lying along `flow`. */
@@ -184,12 +204,12 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
     const headRig = (p: Vec3): Rig => (p[1] > 2.2 ? { group: g(HEAD), weight: Math.min(1, (p[1] - 2.2) / 0.7) } : undefined);
     const fullHead: Rig = { group: g(HEAD), weight: 1 };
     const flowDown: Vec3 = [-0.45, -1, 0];
-    const dens = 380;
+    const dens = 620;
 
     // --- torso, chest and neck, feathered ---
-    skin([-0.7, 1.0, 0], [0.72, 0.58, 0.5 * bz], dens, 0.09, flowDown, plumage);
-    skin([-0.3, 1.45, 0], [0.78, 0.82, 0.62 * bz], dens, 0.09, flowDown, plumage);
-    skin([0.15, 1.95, 0], [0.62, 0.72, 0.58 * bz], dens, 0.085, flowDown, plumage, headRig);
+    skin([-0.7, 1.0, 0], [0.72, 0.58, 0.5 * bz], dens, 0.07, flowDown, plumage);
+    skin([-0.3, 1.45, 0], [0.78, 0.82, 0.62 * bz], dens, 0.07, flowDown, plumage);
+    skin([0.15, 1.95, 0], [0.62, 0.72, 0.58 * bz], dens, 0.065, flowDown, plumage, headRig);
     skin([0.38, 2.5, 0], [0.4, 0.42, 0.38 * bz], dens * 1.2, crow ? 0.06 : 0.075, [-0.25, -1, 0], plumage, headRig);
     // under-tail coverts and hackles
     skin([-0.85, 0.82, 0], [0.34, 0.4, 0.3 * bz], dens, 0.09, [-0.4, -1, 0], plumage);
@@ -197,26 +217,59 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
 
     // --- head ---
     const headR: Vec3 = crow ? [0.35, 0.32, 0.27] : [0.36, 0.33, 0.29];
-    skin([0.58, 2.95, 0], headR, dens * 1.8, crow ? 0.045 : 0.05, [-1, -0.2, 0], plumage, () => fullHead);
+    skin([0.58, 2.95, 0], headR, dens * 2.2, crow ? 0.038 : 0.042, [-1, -0.2, 0], plumage, () => fullHead);
 
     // beak: hooked and yellow for the eagle, stout and black for the crow
-    const upper: Vec3[] = crow ? [[0.8, 2.92, 0], [1.06, 2.9, 0], [1.34, 2.84, 0], [1.4, 2.76, 0]] : [[0.8, 2.9, 0], [1.02, 2.9, 0], [1.2, 2.82, 0], [1.27, 2.66, 0]];
-    tube(upper, crow ? 0.15 : 0.16, crow ? 0.05 : 0.04, (t, b) => (crow ? CRW[b]! : YEL[t > 0.82 ? 0 : t < 0.3 ? clampBand(b + 1) : b]!), () => fullHead);
-    const lower: Vec3[] = crow ? [[0.8, 2.78, 0], [1.08, 2.76, 0], [1.3, 2.76, 0]] : [[0.82, 2.76, 0], [1.05, 2.72, 0], [1.18, 2.66, 0]];
-    tube(lower, crow ? 0.1 : 0.09, 0.04, (t, b) => (crow ? CRW[b]! : YEL[t > 0.85 ? 0 : b]!), (t) => ({ group: g(LOWER), weight: t }));
-    if (crow) {
-      skin([0.9, 2.9, 0], [0.2, 0.15, 0.2], 900, 0.05, [1, 0, 0], (_n, _p, b) => CRW[b]!, () => fullHead); // nasal bristles
-    } else {
-      for (const sd of [-1, 1]) {
-        put([0.9, 2.95, sd * 0.1], [0.03, 0.03, 0.03], palette.plate[0]!, fullHead); // nostril
-        skin([0.7, 3.13, sd * 0.2], [0.2, 0.06, 0.1], 1500, 0.04, [1, 0, 0], (_n, _p, b) => palette.plate[b]!, () => fullHead); // brow ridge
+    const upper: Vec3[] = crow ? [[0.8, 2.92, 0], [1.06, 2.9, 0], [1.34, 2.84, 0], [1.4, 2.76, 0]] : [[0.8, 2.9, 0], [1.02, 2.9, 0], [1.2, 2.82, 0], [1.28, 2.68, 0], [1.24, 2.57, 0]];
+    // culmen (the ridge) catches the light; the hooked tip darkens to horn; a fleshy cere wraps the eagle's beak base
+    const upperColour = (t: number, b: number, p: Vec3): Rgb => {
+      const ridge = p[1] > (crow ? 2.95 : 2.97) - t * (crow ? 0.17 : 0.25) && Math.abs(p[2]) < 0.05;
+      if (crow) return ridge ? CRW[3]! : CRW[clampBand(b - (t > 0.7 ? 1 : 0))]!;
+      if (t < 0.22) return YEL[clampBand(b + 1)]!; // cere
+      if (Math.abs(t - 0.24) < 0.025) return YEL[0]!; // cere edge
+      if (ridge) return YEL[3]!;
+      return YEL[t > 0.8 ? 0 : t > 0.65 ? clampBand(b - 1) : b]!;
+    };
+    tube(upper, crow ? 0.15 : 0.16, crow ? 0.05 : 0.04, upperColour, () => fullHead, 1500);
+    const lower: Vec3[] = crow ? [[0.8, 2.78, 0], [1.08, 2.76, 0], [1.3, 2.76, 0]] : [[0.82, 2.76, 0], [1.02, 2.72, 0], [1.12, 2.68, 0]];
+    tube(lower, crow ? 0.1 : 0.09, 0.04, (t, b) => (crow ? CRW[clampBand(b - 1)]! : YEL[t > 0.85 ? 0 : clampBand(b - 1)]!), (t) => ({ group: g(LOWER), weight: t }), 1500);
+    for (const sd of [-1, 1]) {
+      // gape line: the dark seam where the mandibles meet, running back under the eye
+      // (z sits just proud of the beak's splats, which bulge past the tube radius)
+      const gape: Vec3[] = crow ? [[0.64, 2.84, sd * 0.24], [0.82, 2.81, sd * 0.19], [1.08, 2.79, sd * 0.13], [1.32, 2.77, sd * 0.07]] : [[0.6, 2.84, sd * 0.25], [0.8, 2.8, sd * 0.2], [1.0, 2.76, sd * 0.16], [1.14, 2.68, sd * 0.1]];
+      for (let k = 0; k < gape.length - 1; k++) {
+        for (let f = 0; f < 1; f += 0.1) put(lerp3(gape[k]!, gape[k + 1]!, f), [0.024, 0.014, 0.012], k === 0 && !crow ? YEL[0]! : palette.pupil, fullHead, 1);
       }
     }
+    if (crow) {
+      // stiff nasal bristles fanning forward over the nostrils
+      for (const sd of [-1, 1]) {
+        for (let k = 0; k < 14; k++) {
+          const a: Vec3 = [0.78 + rng.range(0, 0.06), 2.86 + rng.range(0, 0.12), sd * rng.range(0.04, 0.16)];
+          const b: Vec3 = [a[0] + rng.range(0.16, 0.26), a[1] - rng.range(0, 0.04), a[2] * 0.6];
+          for (let f = 0; f <= 1; f += 0.2) put(lerp3(a, b, f), [0.03, 0.014, 0.014], CRW[f > 0.6 ? 2 : 1]!, fullHead, 1);
+        }
+      }
+      // shaggy throat hackles
+      skin([0.55, 2.62, 0], [0.24, 0.16, 0.2], 1400, 0.055, [-0.2, -1, 0], plumage, () => fullHead, (n) => n[1] < 0.1);
+    } else {
+      for (const sd of [-1, 1]) {
+        // nostril: a slit in the cere
+        for (let f = 0; f <= 1; f += 0.2) put([0.9 + f * 0.07, 2.95 - f * 0.02, sd * 0.2], [0.022, 0.014, 0.012], palette.pupil, fullHead, 1);
+        // heavy supraorbital ridge: pale feathers jutting over the eye, a shadow underneath gives the glare
+        skin([0.74, 3.1, sd * 0.21], [0.2, 0.06, 0.1], 2400, 0.035, [1, 0, 0], (_n, p, b) => (whiteHead ? palette.belly : golden ? palette.belly : palette.body)[clampBand(b - (p[1] < 3.08 ? 1 : 0))]!, () => fullHead);
+        for (let f = 0; f <= 1; f += 0.1) put([0.62 + f * 0.24, 3.055 - f * 0.01, sd * (0.27 - f * 0.03)], [0.022, 0.012, 0.012], whiteHead ? palette.belly[0]! : palette.plate[0]!, fullHead, 1);
+      }
+    }
+    // eyes: bare-skin rim, iris, round pupil, catchlight
     for (const sd of [-1, 1]) {
       const eye: Rig = { group: g(EYE), weight: 1 };
-      put([0.8, 3.0, sd * 0.25], [0.085, 0.085, 0.085], crow ? CROW_IRIS : EAGLE_IRIS, eye, 1);
-      put([0.86, 3.0, sd * 0.29], [0.04, 0.045, 0.04], palette.pupil, eye, 1);
-      put([0.9, 3.04, sd * 0.3], [0.016, 0.014, 0.014], palette.eyeWhite, eye, 1);
+      const [ex, ey, ez] = crow ? [0.74, 3.0, 0.262] : [0.72, 2.99, 0.29]; // sits proud of the head feathers
+      put([ex, ey, sd * ez], [0.085, 0.078, 0.03], crow ? CRW[0]! : EYE_RING, eye, 1);
+      put([ex + 0.005, ey, sd * (ez + 0.012)], [0.066, 0.062, 0.025], crow ? CROW_IRIS : EAGLE_IRIS, eye, 1);
+      put([ex + 0.005, ey, sd * (ez + 0.016)], [0.05, 0.048, 0.02], crow ? CROW_IRIS : EAGLE_IRIS, eye, 1);
+      put([ex + 0.012, ey, sd * (ez + 0.022)], [0.03, 0.032, 0.02], palette.pupil, eye, 1);
+      put([ex + 0.03, ey + 0.025, sd * (ez + 0.03)], [0.016, 0.016, 0.012], palette.eyeWhite, eye, 1);
     }
 
     // --- legs and feet ---
@@ -229,17 +282,18 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
       for (const splay of [-0.13, 0, 0.14]) {
         const tip: Vec3 = [crow ? 0.55 : 0.62, 0.05, z + splay * 1.4 * (crow ? 0.7 : 1)];
         tube([[0.12, 0.07, z], tip], crow ? 0.04 : 0.065, crow ? 0.03 : 0.05, (_t, b) => leg[b]!);
-        tube([tip, [tip[0] + 0.1, tip[1] - 0.09, tip[2]]], crow ? 0.03 : 0.048, 0.012, () => (crow ? CRW[0]! : palette.plate[0]!), undefined, 1500);
+        tube([tip, [tip[0] + 0.08, tip[1] - 0.01, tip[2]], [tip[0] + 0.12, tip[1] - 0.1, tip[2]]], crow ? 0.03 : 0.05, 0.01, (_t, b) => (b >= 3 ? palette.plate[2]! : TALON), undefined, 1800);
       }
       const back: Vec3 = [-0.25, 0.04, z];
       tube([[0.1, 0.07, z], back], crow ? 0.04 : 0.065, crow ? 0.03 : 0.05, (_t, b) => leg[b]!);
-      tube([back, [back[0] - 0.08, back[1] - 0.09, z]], crow ? 0.03 : 0.05, 0.012, () => (crow ? CRW[0]! : palette.plate[0]!), undefined, 1500);
+      tube([back, [back[0] - 0.07, back[1] - 0.01, z], [back[0] - 0.1, back[1] - 0.1, z]], crow ? 0.03 : 0.05, 0.01, (_t, b) => (b >= 3 ? palette.plate[2]! : TALON), undefined, 1800);
     }
 
     // --- wings, folded: coverts, secondaries, long primaries ---
     for (const sd of [-1, 1] as const) {
       const wg = g(sd === 1 ? WING_L : WING_R);
-      const wingColor = (t: number, b: number): Rgb => {
+      const wingColor = (t: number, b0: number, k = 0): Rgb => {
+        const b = clampBand(b0 - (k % 2) + (t > 0.93 ? -1 : 0)); // neighbouring feathers alternate, tips darken
         const m = noise([t * 5, sd, b]);
         if (t > (crow ? 0.66 : 0.7)) return crow ? CRW[clampBand(b - 1)]! : palette.plate[clampBand(b - (m > 0 ? 0 : 1))]!;
         if (crow) return CRW[clampBand(b + (b >= 2 && m > 0.1 ? 1 : 0))]!;
@@ -258,14 +312,17 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
         const u = k / 8;
         const a: Vec3 = [0.1 - 0.6 * u, 1.85 - 0.2 * u, sd * (0.64 + 0.02 * k)];
         const b: Vec3 = [-0.7 - 1.0 * u, 0.65 + 0.25 * u, sd * (0.55 - 0.1 * u)];
-        quill(a, b, 0.085, [0, 0, sd], wingColor, (t) => ({ group: wg, weight: 0.3 + 0.35 * t }));
+        quill(a, b, 0.085, [0, 0, sd], (t, band) => wingColor(t, band, k), (t) => ({ group: wg, weight: 0.3 + 0.35 * t }));
       }
       // primaries fan back across the tail
       const pl = crow ? 0.88 : 1;
       for (let k = 0; k < 8; k++) {
         const a: Vec3 = [0.3 - 0.14 * k, 2.0 - 0.05 * k, sd * (0.7 - 0.01 * k)];
         const far: Vec3 = [-1.0 - 0.16 * k, 1.15 - 0.2 * k, sd * (0.5 - 0.02 * k)];
-        quill(a, lerp3(a, far, pl), 0.075, [0, 0, sd], wingColor, (t) => ({ group: wg, weight: 0.45 + 0.55 * t }), [0, 0, sd * 0.05]);
+        const tip = lerp3(a, far, pl);
+        quill(a, tip, 0.075, [0, 0, sd], (t, band) => wingColor(t, band, k + 1), (t) => ({ group: wg, weight: 0.45 + 0.55 * t }), [0, 0, sd * 0.05]);
+        // the rachis: a pale shaft down the middle of each primary
+        quill(lerp3(a, tip, 0.15), lerp3(a, tip, 0.9), 0.016, [0, 0, sd], () => (crow ? CRW[2]! : palette.plate[3]!), (t) => ({ group: wg, weight: 0.45 + 0.55 * (0.15 + 0.75 * t) }), [0, 0, sd * 0.085]);
       }
     }
 
@@ -276,8 +333,8 @@ export function buildEagleCrow(seed: number, palette: Palette): Splat[] {
       const a: Vec3 = [-0.9, 1.0, l * 0.12];
       const b: Vec3 = [-0.9 - (1.0 - 0.15 * Math.abs(l)) * tl, 1.0 - (1.0 - (crow ? 0.18 : 0.1) * Math.abs(l)) * tl, l * (crow ? 0.5 : 0.62)];
       quill(a, b, 0.1, [0.5, 0.8, 0.0], (t, band) => {
-        if (crow) return CRW[clampBand(band + (band >= 2 && t < 0.6 ? 1 : 0))]!;
-        if (whiteTail) return palette.belly[clampBand(band + (Math.abs(l) < 0.12 ? -1 : 0))]!;
+        if (crow) return band >= 2 && t < 0.6 && k % 3 === 0 ? GLOSS_B : CRW[clampBand(band - (k % 2) + (band >= 2 && t < 0.6 ? 1 : 0))]!;
+        if (whiteTail) return palette.belly[clampBand(band - (k % 2) + (Math.abs(l) < 0.12 ? -1 : 0))]!;
         return Math.sin(t * 13) > 0.62 ? palette.body[clampBand(band + 1)]! : palette.plate[clampBand(band)]!;
       }, (t) => ({ group: g(TAIL), weight: t }));
     }
