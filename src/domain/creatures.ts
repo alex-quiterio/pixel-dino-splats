@@ -13,6 +13,7 @@ import { buildMobius, MOBIUS_PALETTES, MOBIUS_VIEW, poseMobius } from "@domain/m
 import { buildEagleCrow, EAGLE_PALETTES, EAGLE_VIEW, poseEagleCrow } from "@domain/eagleCrow";
 import { buildTRex } from "@domain/trex";
 import { buildVelociraptor, poseVelociraptor, RAPTOR_PALETTES, RAPTOR_VIEW } from "@domain/velociraptor";
+import { buildKitsune, KITSUNE_PALETTES, KITSUNE_VIEW, poseKitsune } from "@domain/kitsune";
 import { buildWitch, poseWitch, WITCH_PALETTES, WITCH_VIEW } from "@domain/witch";
 import { buildHalloween, HALLOWEEN_PALETTES, HALLOWEEN_VIEW, poseHalloween } from "@domain/halloween";
 
@@ -170,5 +171,16 @@ export const witch: Creature = {
   view: WITCH_VIEW,
 };
 
-export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch];
+export const kitsune: Creature = {
+  id: "kitsune",
+  category: "Myth",
+  name: "Nine-Tailed Kitsune",
+  quote: "Every hundred years I grow another tail. I'm nine hundred, and frankly the grooming is a full-time job.",
+  palettes: KITSUNE_PALETTES,
+  build: buildKitsune,
+  pose: poseKitsune,
+  view: KITSUNE_VIEW,
+};
+
+export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune];
 export const creatureById = (id: string): Creature => CREATURES.find((c) => c.id === id) ?? trex;

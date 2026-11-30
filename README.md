@@ -44,10 +44,13 @@ No WebGL. No runtime dependencies. Just soft blobs of light, squeezed into a han
 ### Haunted graveyard
 ![wraith haunted graveyard turntable](assets/halloween-wraith.png)
 
+### Nine-tailed kitsune (a golden fox spirit before a torii gate: nine tails rippling in waves, foxfire hitodama circling, its star pearl, stone lanterns, raked gravel, falling cherry petals)
+![kyubi kitsune turntable](assets/kitsune-kyubi.png)
+
 ### Witch's Hollow (cast shadows: the fire throws the witch's shadow across her cottage, the moon throws the cottage's across the clearing)
 ![hollow witch's hollow turntable](assets/witch-hollow.png)
 
-<sub>more colourways in <a href="assets">assets/</a>: T-Rex (moss, lagoon, grape, ember), squid (coral, violet, kelp), stag (ember, frost, toxic), cats (ginger-black, ginger-grey, butter-black), elephant (savanna, rose, twilight), stegosaurus (fern, dusk, sand), velociraptor (steppe, forest, ash), haunted graveyard (wraith, ectoplasm, bloodmoon), eagle & crow (bald, golden, slate), witch's hollow (hollow, nightshade, frostbite)</sub>
+<sub>more colourways in <a href="assets">assets/</a>: T-Rex (moss, lagoon, grape, ember), squid (coral, violet, kelp), stag (ember, frost, toxic), cats (ginger-black, ginger-grey, butter-black), elephant (savanna, rose, twilight), stegosaurus (fern, dusk, sand), velociraptor (steppe, forest, ash), haunted graveyard (wraith, ectoplasm, bloodmoon), eagle & crow (bald, golden, slate), witch's hollow (hollow, nightshade, frostbite), kitsune (kyubi, inari, yako)</sub>
 
 </div>
 
@@ -78,7 +81,7 @@ It is also a bestiary with opinions. Each creature has something to say:
 - **Cast shadows**: a tiny shadow-map module rasterises the splats themselves from the light's point of view: an orthographic depth grid for the moon (baked once) and an equirectangular one for the campfire (rebuilt every frame, so moving shadows move). Receiver surfaces pick from a `[shadow, moonlit, firelit, fire-hot]` ramp, so the result stays true pixel art.
 - **Detailed**: tiger stripes, scale speckle, brow ridges, teeth, claws and slit-pupil eyes.
 - **Colourways** picked by seed, per creature (see above).
-- **Interactive web viewer** (GitHub Pages): pick a creature from the sidebar (it tucks away once you choose, and the render grows to fill the window; ☰ brings it back), drag to rotate and tilt, scroll/slider zoom, arrow keys, reset view, toggle spin, reroll colourways, switch resolution from 48 to 1024 px (512 by default, with a live ms-per-frame readout). Rendering runs in a pool of Web Workers that split each big frame into bands and draw them in parallel, so dragging stays smooth and 1024 px stays usable.
+- **Interactive web viewer** (GitHub Pages): pick a creature from the sidebar (it tucks away once you choose, and the render grows to fill the window; ☰ brings it back), drag to rotate and tilt, scroll/slider zoom, arrow keys, reset view, toggle spin, reroll colourways, switch resolution from 48 to 2048 px (512 by default, with a live ms-per-frame readout). Rendering runs in a pool of Web Workers that split each big frame into bands and draw them in parallel, so dragging stays smooth and 1024 px stays usable.
 - **Exports**: turntable sprite-sheet PNG, plus a standard 3D Gaussian Splatting `.ply` you can open in any splat viewer for the non-pixel version.
 - **Deterministic**: same seed, same dino, every time.
 
@@ -91,7 +94,7 @@ bun run cli:export -- --creature squid --seed 1   # sprite sheet + .ply -> out/
 bun run web:build                  # static site -> dist/
 ```
 
-CLI options: `--creature` (`trex` | `squid` | `stag` | `cats` | `elephant` | `stegosaurus` | `dragon` | `velociraptor` | `halloween` | `penrose` | `torus` | `mobius` | `eagle` | `witch`), `--seed`, `--size` (px per frame, default 96), `--frames` (default 8), `--scale` (PNG upscale, default 4), `--out`.
+CLI options: `--creature` (`trex` | `squid` | `stag` | `cats` | `elephant` | `stegosaurus` | `dragon` | `velociraptor` | `halloween` | `penrose` | `torus` | `mobius` | `eagle` | `witch` | `kitsune`), `--seed`, `--size` (px per frame, default 96), `--frames` (default 8), `--scale` (PNG upscale, default 4), `--out`.
 
 Checks: `bun test` · `bun run lint` · `bun run typecheck`
 
@@ -107,7 +110,7 @@ Checks: `bun test` · `bun run lint` · `bun run typecheck`
 ## 🗂 Layout
 
 ```
-src/domain          splats, palettes, creatures (trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch) + sculpting helper, shadow maps, projection math (pure)
+src/domain          splats, palettes, creatures (trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune) + sculpting helper, shadow maps, projection math (pure)
 src/application     scene building, pixel renderer, turntable use cases
 src/infrastructure  PNG + PLY encoders
 apps/cli            sprite-sheet / PLY export
