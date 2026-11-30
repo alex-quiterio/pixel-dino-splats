@@ -78,7 +78,7 @@ It is also a bestiary with opinions. Each creature has something to say:
 - **Cast shadows**: a tiny shadow-map module rasterises the splats themselves from the light's point of view: an orthographic depth grid for the moon (baked once) and an equirectangular one for the campfire (rebuilt every frame, so moving shadows move). Receiver surfaces pick from a `[shadow, moonlit, firelit, fire-hot]` ramp, so the result stays true pixel art.
 - **Detailed**: tiger stripes, scale speckle, brow ridges, teeth, claws and slit-pupil eyes.
 - **Colourways** picked by seed, per creature (see above).
-- **Interactive web viewer** (GitHub Pages): pick a creature from a grouped menu (it folds away once you choose, leaving quick-switch buttons for the rest of that group), drag to rotate and tilt, scroll/slider zoom, arrow keys, reset view, toggle spin, reroll colourways, switch between 48 and 512 px (48 / 64 / 96 / 128 / 192 / 256 / 384 / 512, with a live ms-per-frame readout).
+- **Interactive web viewer** (GitHub Pages): pick a creature from a grouped menu (it folds away once you choose, leaving quick-switch buttons for the rest of that group), drag to rotate and tilt, scroll/slider zoom, arrow keys, reset view, toggle spin, reroll colourways, switch between 48 and 512 px (48 / 64 / 96 / 128 / 192 / 256 / 384 / 512, with a live ms-per-frame readout). Rendering runs in a Web Worker, so dragging stays smooth even when a frame is slow.
 - **Exports**: turntable sprite-sheet PNG, plus a standard 3D Gaussian Splatting `.ply` you can open in any splat viewer for the non-pixel version.
 - **Deterministic**: same seed, same dino, every time.
 
@@ -100,9 +100,9 @@ Checks: `bun test` · `bun run lint` · `bun run typecheck`
 | Step | What happens |
 | --- | --- |
 | **1. Grow** | Ellipsoid shells (and chains of small spheres for arms and tentacles) are sampled into seeded gaussians, cel-shaded into 4 bands per colour ramp. |
-| **2. Project** | Orthographic camera. Each 3D covariance `R·diag(s²)·Rᵀ` becomes a 2D conic, with a small low-pass so sub-pixel splats don't vanish. |
-| **3. Splat** | Depth-sort, then alpha-blend gaussians into a tiny float buffer. |
-| **4. Pixelate** | Snap each pixel to the nearest palette colour, threshold alpha at 0.5, add the outline. |
+| **2. Project** | Orthographic camera. Each 3D covariance `R·diag(s²)·Rᵀ` becomes a 2D conic, with a small low-pass so sub-pixel splats don't vanish. Results go into flat typed arrays (no per-splat objects); off-screen splats are dropped. |
+| **3. Splat** | Radix-sort by depth, then blend front to back into a tiny float buffer, walking only the pixels inside each gaussian's ellipse. Front to back means already-opaque pixels, 4×4 tiles and fully hidden splats are skipped. |
+| **4. Pixelate** | Snap each pixel to the nearest palette colour (memoised per colour), threshold alpha at 0.5, add the outline. |
 
 ## 🗂 Layout
 

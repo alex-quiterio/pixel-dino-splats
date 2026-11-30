@@ -1,7 +1,6 @@
-import { buildScene } from "@application/buildScene";
-import { renderScene } from "@application/renderScene";
 import type { Creature } from "@domain/creature";
 import { CREATURES } from "@domain/creatures";
+import type { FrameReply, FrameRequest } from "./renderWorker";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("view");
@@ -10,7 +9,6 @@ const frameEl = $("frame");
 
 let creature = CREATURES[0]!;
 let seed = 0;
-let scene = buildScene(creature, seed);
 let size = 128;
 let yaw = 0.35;
 let pitch = creature.view.pitch;
@@ -20,9 +18,11 @@ let dragging = false;
 let lastX = 0;
 let lastY = 0;
 
+/** Same rule as buildScene, so the page can name the colourway without building the scene itself. */
+const paletteName = () => creature.palettes[Math.abs(seed) % creature.palettes.length]!.name;
+
 function labels() {
-  $("count").textContent = String(scene.splats.length);
-  $("name").textContent = `colorway: ${scene.palette.name}`;
+  $("name").textContent = `colorway: ${paletteName()}`;
   $("quote").textContent = `“${creature.quote}”`;
   $("title").textContent = `pixel ${creature.name.toLowerCase()} splats`;
   frameEl.dataset.creature = creature.id;
@@ -44,25 +44,36 @@ function showPixels(data: Uint8ClampedArray) {
   }
 }
 
-function draw(t: number) {
-  const t0 = performance.now();
-  const frame = renderScene(scene, { size, yaw, pitch, zoom, t });
-  canvas.width = size;
-  canvas.height = size;
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(frame.data), size, size), 0, 0);
-  showPixels(frame.data);
-  smoothMs = smoothMs * 0.9 + (performance.now() - t0) * 0.1;
-  if (Math.round(t * 2) !== lastMsTick) {
-    lastMsTick = Math.round(t * 2);
+// The worker renders; the page only asks for the next frame once the last one has landed.
+const worker = new Worker("./renderWorker.js", { type: "module" });
+let inFlight = false;
+worker.onmessage = (e: MessageEvent<FrameReply>) => {
+  inFlight = false;
+  const { data, size: s, splats, ms } = e.data;
+  if (canvas.width !== s) {
+    canvas.width = s; // resizing reallocates and clears the canvas, so only do it when the size changes
+    canvas.height = s;
+  }
+  ctx.putImageData(new ImageData(data, s, s), 0, 0);
+  showPixels(data);
+  $("count").textContent = String(splats);
+  smoothMs = smoothMs * 0.9 + ms * 0.1;
+  const now = performance.now();
+  if (Math.round(now / 500) !== lastMsTick) {
+    lastMsTick = Math.round(now / 500);
     $("ms").textContent = `${Math.round(smoothMs)} ms/frame`;
   }
-}
+};
 
 let prev = performance.now();
 function tick(now: number) {
   if (spinning && !dragging) yaw += ((now - prev) / 1000) * 0.3;
   prev = now;
-  draw(now / 1000);
+  if (!inFlight) {
+    inFlight = true;
+    const req: FrameRequest = { id: creature.id, seed, size, yaw, pitch, zoom, t: now / 1000 };
+    worker.postMessage(req);
+  }
   requestAnimationFrame(tick);
 }
 
@@ -89,7 +100,7 @@ $("spin").addEventListener("click", (e) => {
   (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(spinning));
 });
 $("reroll").addEventListener("click", () => {
-  scene = buildScene(creature, ++seed);
+  seed++;
   labels();
 });
 $<HTMLSelectElement>("res").addEventListener("change", (e) => {
@@ -124,7 +135,6 @@ const categories = [...new Set(byName.map((c) => c.category))].sort();
 function choose(c: Creature) {
   creature = c;
   seed = 0;
-  scene = buildScene(creature, seed);
   resetView();
   setMenu(false);
   renderSiblings();
