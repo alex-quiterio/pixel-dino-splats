@@ -1,10 +1,12 @@
 /// <reference lib="webworker" />
 import { buildScene, type Scene } from "@application/buildScene";
-import { renderScene } from "@application/renderScene";
+import { rasterRows, type PreparedFrame } from "@application/renderPixelFrame";
+import { prepareScene } from "@application/renderScene";
 import { creatureById } from "@domain/creatures";
 
-/** What the page asks for: one frame of one scene from one viewpoint. */
-export interface FrameRequest {
+/** One band of rows of one frame of one scene, from one viewpoint. */
+export interface BandRequest {
+  readonly frame: number;
   readonly id: string;
   readonly seed: number;
   readonly size: number;
@@ -12,23 +14,29 @@ export interface FrameRequest {
   readonly pitch: number;
   readonly zoom: number;
   readonly t: number;
+  readonly rows: readonly [number, number];
 }
 
-export interface FrameReply {
+export interface BandReply {
+  readonly frame: number;
+  readonly rows: readonly [number, number];
   readonly data: Uint8ClampedArray<ArrayBuffer>;
-  readonly size: number;
   readonly splats: number;
-  readonly ms: number;
 }
 
-// Rendering lives here, off the main thread, so dragging and the UI stay smooth whatever the frame costs.
+// Rendering lives off the main thread. Several of these workers split each frame into bands; each one
+// poses, projects and sorts the frame once, then rasterises whatever bands it's handed from that.
 let scene: Scene | undefined;
-self.onmessage = (e: MessageEvent<FrameRequest>) => {
+let prepared: { frame: number; f: PreparedFrame } | undefined;
+self.onmessage = (e: MessageEvent<BandRequest>) => {
   const r = e.data;
-  if (!scene || scene.creature.id !== r.id || scene.seed !== r.seed) scene = buildScene(creatureById(r.id), r.seed);
-  const t0 = performance.now();
-  const frame = renderScene(scene, { size: r.size, yaw: r.yaw, pitch: r.pitch, zoom: r.zoom, t: r.t });
-  const data = frame.data as Uint8ClampedArray<ArrayBuffer>;
-  const reply: FrameReply = { data, size: r.size, splats: scene.splats.length, ms: performance.now() - t0 };
+  if (!scene || scene.creature.id !== r.id || scene.seed !== r.seed) {
+    scene = buildScene(creatureById(r.id), r.seed);
+    prepared = undefined;
+  }
+  if (prepared?.frame !== r.frame) prepared = { frame: r.frame, f: prepareScene(scene, { size: r.size, yaw: r.yaw, pitch: r.pitch, zoom: r.zoom, t: r.t }) };
+  const band = rasterRows(prepared.f, r.rows);
+  const data = band.data as Uint8ClampedArray<ArrayBuffer>;
+  const reply: BandReply = { frame: r.frame, rows: r.rows, data, splats: scene.splats.length };
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(reply, [data.buffer]);
 };

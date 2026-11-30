@@ -1,6 +1,6 @@
 import type { Creature } from "@domain/creature";
 import { CREATURES } from "@domain/creatures";
-import type { FrameReply, FrameRequest } from "./renderWorker";
+import type { BandReply, BandRequest } from "./renderWorker";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("view");
@@ -44,36 +44,61 @@ function showPixels(data: Uint8ClampedArray) {
   }
 }
 
-// The worker renders; the page only asks for the next frame once the last one has landed.
-const worker = new Worker("./renderWorker.js", { type: "module" });
-let inFlight = false;
-worker.onmessage = (e: MessageEvent<FrameReply>) => {
-  inFlight = false;
-  const { data, size: s, splats, ms } = e.data;
-  if (canvas.width !== s) {
-    canvas.width = s; // resizing reallocates and clears the canvas, so only do it when the size changes
-    canvas.height = s;
+// A small pool of workers renders each frame in horizontal bands, in parallel. Idle workers pull the next
+// band off a queue (the busy middle of the picture doesn't hold everyone up), and the page only asks for
+// the next frame once every band of the last one has landed.
+const WORKERS = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+const workers = Array.from({ length: WORKERS }, () => new Worker("./renderWorker.js", { type: "module" }));
+let frameNo = 0;
+let job: { frame: number; size: number; queue: BandRequest[]; pending: number; pixels: Uint8ClampedArray<ArrayBuffer>; started: number } | undefined;
+
+function startFrame(now: number) {
+  const s = size;
+  // Small frames aren't worth splitting; big ones get a few bands per worker so the load evens out.
+  const bands = s < 192 ? 1 : Math.min(WORKERS * 3, Math.ceil(s / 32));
+  const base: Omit<BandRequest, "rows"> = { frame: ++frameNo, id: creature.id, seed, size: s, yaw, pitch, zoom, t: now / 1000 };
+  const queue: BandRequest[] = [];
+  for (let k = 0; k < bands; k++) queue.push({ ...base, rows: [Math.round((k * s) / bands), Math.round(((k + 1) * s) / bands)] });
+  job = { frame: base.frame, size: s, queue, pending: bands, pixels: new Uint8ClampedArray(s * s * 4), started: performance.now() };
+  for (const w of workers) {
+    const next = job.queue.shift();
+    if (next) w.postMessage(next);
   }
-  ctx.putImageData(new ImageData(data, s, s), 0, 0);
-  showPixels(data);
+}
+
+function finishFrame(j: NonNullable<typeof job>, splats: number) {
+  if (canvas.width !== j.size) {
+    canvas.width = j.size; // resizing reallocates and clears the canvas, so only do it when the size changes
+    canvas.height = j.size;
+  }
+  ctx.putImageData(new ImageData(j.pixels, j.size, j.size), 0, 0);
+  showPixels(j.pixels);
   $("count").textContent = String(splats);
-  smoothMs = smoothMs * 0.9 + ms * 0.1;
+  smoothMs = smoothMs * 0.8 + (performance.now() - j.started) * 0.2;
   const now = performance.now();
   if (Math.round(now / 500) !== lastMsTick) {
     lastMsTick = Math.round(now / 500);
-    $("ms").textContent = `${Math.round(smoothMs)} ms/frame`;
+    $("ms").textContent = `${Math.round(smoothMs)} ms/frame · ${WORKERS} workers`;
   }
-};
+  job = undefined;
+}
+
+for (const w of workers) {
+  w.onmessage = (e: MessageEvent<BandReply>) => {
+    const r = e.data;
+    if (!job || r.frame !== job.frame) return;
+    job.pixels.set(r.data, r.rows[0] * job.size * 4);
+    const next = job.queue.shift();
+    if (next) w.postMessage(next);
+    if (--job.pending === 0) finishFrame(job, r.splats);
+  };
+}
 
 let prev = performance.now();
 function tick(now: number) {
   if (spinning && !dragging) yaw += ((now - prev) / 1000) * 0.3;
   prev = now;
-  if (!inFlight) {
-    inFlight = true;
-    const req: FrameRequest = { id: creature.id, seed, size, yaw, pitch, zoom, t: now / 1000 };
-    worker.postMessage(req);
-  }
+  if (!job) startFrame(now);
   requestAnimationFrame(tick);
 }
 

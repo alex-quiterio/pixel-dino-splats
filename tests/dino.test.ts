@@ -30,6 +30,22 @@ for (const creature of CREATURES) {
   });
 }
 
+for (const creature of CREATURES) {
+  test(`${creature.id}: bands rendered separately stitch into exactly the full frame`, () => {
+    const scene = buildScene(creature, 0);
+    const view = { size: 80, yaw: 1.1, t: 2.3 };
+    const full = renderScene(scene, view).data;
+    const cuts = [0, 17, 18, 40, 80];
+    const stitched = new Uint8ClampedArray(full.length);
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const band = renderScene(scene, { ...view, rows: [cuts[k]!, cuts[k + 1]!] });
+      expect(band.height).toBe(cuts[k + 1]! - cuts[k]!);
+      stitched.set(band.data, cuts[k]! * 80 * 4);
+    }
+    expect(Bun.deepEquals(stitched, full)).toBe(true);
+  });
+}
+
 test("ply has header + 17 floats per splat", () => {
   const scene = buildScene(CREATURES[0]!, 0);
   const ply = encodePly(scene.splats);

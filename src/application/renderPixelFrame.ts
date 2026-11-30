@@ -18,6 +18,8 @@ export interface RenderOptions {
   /** World point at the centre of the frame, and how many world units the frame width spans. */
   readonly target?: readonly [number, number, number];
   readonly span?: number;
+  /** Only render rows [from, to) of the frame (to split one frame across workers). Defaults to all rows. */
+  readonly rows?: readonly [number, number];
 }
 
 /** A pixel this transparent (what light still gets through) can't change once quantised. */
@@ -39,6 +41,21 @@ const GAUSS = Float32Array.from({ length: MAX_Q * GAUSS_RES + 2 }, (_, i) => Mat
  * most splats are hidden behind others, so most of the work disappears.
  */
 export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opts: RenderOptions): PixelFrame {
+  return rasterRows(prepareFrame(splats, palette, opts), opts.rows);
+}
+
+/** Everything about a frame that doesn't depend on which rows you draw: projected, culled, depth-sorted splats. */
+export interface PreparedFrame {
+  readonly splats: readonly Splat[];
+  readonly palette: Palette;
+  readonly width: number;
+  readonly height: number;
+  readonly P: ProjectedSplats;
+  readonly order: Uint32Array;
+}
+
+/** Project and sort once per frame; then any number of bands can be rasterised from it (e.g. by parallel workers). */
+export function prepareFrame(splats: readonly Splat[], palette: Palette, opts: RenderOptions): PreparedFrame {
   const { width, height } = opts;
   const camera: Camera = {
     yaw: opts.yaw,
@@ -49,16 +66,26 @@ export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opt
     height,
   };
   const P = projectSplats(splats, viewRotation(camera.yaw, camera.pitch), camera, OPAQUE);
-  const order = sortNearFirst(P);
+  return { splats, palette, width, height, P, order: sortNearFirst(P) };
+}
 
-  const rgb = new Float32Array(width * height * 3);
-  const trans = new Float32Array(width * height).fill(1); // light still getting through each pixel
+/** Rasterise rows [from, to) of a prepared frame (all rows by default). */
+export function rasterRows(frame: PreparedFrame, rows?: readonly [number, number]): PixelFrame {
+  const { splats, palette, width, height, P, order } = frame;
+  // A horizontal band of the frame, plus one row of margin each side so the outline is seamless across bands.
+  const [r0, r1] = rows ?? [0, height];
+  const e0 = Math.max(0, r0 - 1);
+  const e1 = Math.min(height, r1 + 1);
+  const bh = e1 - e0;
+
+  const rgb = new Float32Array(width * bh * 3);
+  const trans = new Float32Array(width * bh).fill(1); // light still getting through each pixel
   // Coarse occlusion: count opaque pixels per 4x4 tile, so hidden splats and covered tiles are skipped wholesale.
   const tw = (width + TILE - 1) >> TILE_BITS;
-  const th = (height + TILE - 1) >> TILE_BITS;
+  const th = (bh + TILE - 1) >> TILE_BITS;
   const tileLeft = new Int32Array(tw * th); // pixels per tile still letting light through
   for (let ty = 0; ty < th; ty++) {
-    for (let tx = 0; tx < tw; tx++) tileLeft[ty * tw + tx] = (Math.min(TILE, width - tx * TILE)) * (Math.min(TILE, height - ty * TILE));
+    for (let tx = 0; tx < tw; tx++) tileLeft[ty * tw + tx] = (Math.min(TILE, width - tx * TILE)) * (Math.min(TILE, bh - ty * TILE));
   }
   for (let k = 0; k < order.length; k++) {
     const j = order[k]!;
@@ -69,14 +96,14 @@ export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opt
     const shrink = Math.sqrt(q / MAX_Q);
     const yr = P.ry[j]! * shrink;
     const xr = P.rx[j]! * shrink;
-    const y0 = Math.max(0, Math.ceil(py - yr - 0.5));
-    const y1 = Math.min(height - 1, Math.floor(py + yr - 0.5));
+    const y0 = Math.max(e0, Math.ceil(py - yr - 0.5));
+    const y1 = Math.min(e1 - 1, Math.floor(py + yr - 0.5));
     const bx0 = Math.max(0, Math.ceil(px - xr - 0.5));
     const bx1 = Math.min(width - 1, Math.floor(px + xr - 0.5));
     if (y0 > y1 || bx0 > bx1) continue;
     // Fully hidden behind what's already drawn? Then this splat can't change a single pixel.
     let visible = false;
-    for (let ty = y0 >> TILE_BITS; ty <= y1 >> TILE_BITS && !visible; ty++) {
+    for (let ty = (y0 - e0) >> TILE_BITS; ty <= (y1 - e0) >> TILE_BITS && !visible; ty++) {
       for (let tx = bx0 >> TILE_BITS; tx <= bx1 >> TILE_BITS; tx++) {
         if (tileLeft[ty * tw + tx]! > 0) {
           visible = true;
@@ -93,8 +120,8 @@ export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opt
       const root = Math.sqrt(disc);
       const x0 = Math.max(0, Math.ceil(px + (-B * dy - root) / A - 0.5));
       const x1 = Math.min(width - 1, Math.floor(px + (-B * dy + root) / A - 0.5));
-      const row = y * width;
-      const tileRow = (y >> TILE_BITS) * tw;
+      const row = (y - e0) * width;
+      const tileRow = ((y - e0) >> TILE_BITS) * tw;
       for (let x = x0; x <= x1; ) {
         const tile = tileRow + (x >> TILE_BITS);
         const tileEnd = Math.min(x1, (x | (TILE - 1)));
@@ -126,10 +153,10 @@ export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opt
 
   // Quantise to the palette, hard-threshold alpha: this is what makes it pixel art.
   const { colors, isExtra, snap } = quantiser(palette);
-  const data = new Uint8ClampedArray(width * height * 4);
-  const water = new Uint8Array(width * height);
+  const data = new Uint8ClampedArray(width * bh * 4);
+  const water = new Uint8Array(width * bh);
   const solid = (i: number) => trans[i]! <= 0.5;
-  for (let i = 0; i < width * height; i++) {
+  for (let i = 0; i < width * bh; i++) {
     if (!solid(i)) continue;
     const a = 1 - trans[i]!;
     const ci = snap(rgb[i * 3]! / a, rgb[i * 3 + 1]! / a, rgb[i * 3 + 2]! / a);
@@ -143,11 +170,11 @@ export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opt
   // 1px outline around the silhouette. Only the creature casts one; scenery colours (extras) don't.
   const caster = (i: number) => solid(i) && !water[i];
   const o = palette.outline;
-  for (let y = 0; y < height; y++) {
+  for (let y = 0; y < bh; y++) {
     for (let x = 0; x < width; x++) {
       const i = y * width + x;
       if (solid(i)) continue;
-      const near = (x > 0 && caster(i - 1)) || (x < width - 1 && caster(i + 1)) || (y > 0 && caster(i - width)) || (y < height - 1 && caster(i + width));
+      const near = (x > 0 && caster(i - 1)) || (x < width - 1 && caster(i + 1)) || (y > 0 && caster(i - width)) || (y < bh - 1 && caster(i + width));
       if (!near) continue;
       data[i * 4] = o[0];
       data[i * 4 + 1] = o[1];
@@ -155,7 +182,8 @@ export function renderPixelFrame(splats: readonly Splat[], palette: Palette, opt
       data[i * 4 + 3] = 255;
     }
   }
-  return { width, height, data };
+  if (e0 === r0 && e1 === r1) return { width, height: bh, data };
+  return { width, height: r1 - r0, data: data.slice((r0 - e0) * width * 4, (r1 - e0) * width * 4) }; // drop the margin rows
 }
 
 /**
