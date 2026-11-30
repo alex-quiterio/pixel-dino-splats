@@ -32,7 +32,7 @@ No WebGL. No runtime dependencies. Just soft blobs of light, squeezed into a han
 ### Möbius strip (an ant walks its one and only side)
 ![copper mobius turntable](assets/mobius-copper.png)
 
-### Eagle & crow (the crow caws, the eagle ignores it, spare feathers drift down)
+### Eagle & crow (pale-fringed feathers, glaring brow and hooked beak vs. a glossy purple-blue crow; the crow caws, the eagle ignores it)
 ![bald eagle and crow turntable](assets/eagle-bald.png)
 
 ### Stegosaurus
@@ -78,7 +78,7 @@ It is also a bestiary with opinions. Each creature has something to say:
 - **Cast shadows**: a tiny shadow-map module rasterises the splats themselves from the light's point of view: an orthographic depth grid for the moon (baked once) and an equirectangular one for the campfire (rebuilt every frame, so moving shadows move). Receiver surfaces pick from a `[shadow, moonlit, firelit, fire-hot]` ramp, so the result stays true pixel art.
 - **Detailed**: tiger stripes, scale speckle, brow ridges, teeth, claws and slit-pupil eyes.
 - **Colourways** picked by seed, per creature (see above).
-- **Interactive web viewer** (GitHub Pages): pick a creature from a grouped menu (it folds away once you choose, leaving quick-switch buttons for the rest of that group), drag to rotate and tilt, scroll/slider zoom, arrow keys, reset view, toggle spin, reroll colourways, switch between 48 and 512 px (48 / 64 / 96 / 128 / 192 / 256 / 384 / 512, with a live ms-per-frame readout). Rendering runs in a Web Worker, so dragging stays smooth even when a frame is slow.
+- **Interactive web viewer** (GitHub Pages): pick a creature from the sidebar (it tucks away once you choose, and the render grows to fill the window; ☰ brings it back), drag to rotate and tilt, scroll/slider zoom, arrow keys, reset view, toggle spin, reroll colourways, switch resolution from 48 to 1024 px (512 by default, with a live ms-per-frame readout). Rendering runs in a Web Worker, so dragging stays smooth even when a frame is slow.
 - **Exports**: turntable sprite-sheet PNG, plus a standard 3D Gaussian Splatting `.ply` you can open in any splat viewer for the non-pixel version.
 - **Deterministic**: same seed, same dino, every time.
 

@@ -9,7 +9,7 @@ const frameEl = $("frame");
 
 let creature = CREATURES[0]!;
 let seed = 0;
-let size = 128;
+let size = Number($<HTMLSelectElement>("res").value); // 512 by default, up to 1024
 let yaw = 0.35;
 let pitch = creature.view.pitch;
 let zoom = 1;
@@ -126,42 +126,30 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "-") setZoom(zoom - 0.1);
 });
 
+const app = $("app");
 const picker = $("picker");
-const siblings = $("siblings");
-const toggle = $<HTMLButtonElement>("menu-toggle");
+const openButton = $<HTMLButtonElement>("open-sidebar");
 const byName = [...CREATURES].sort((a, b) => a.name.localeCompare(b.name));
 const categories = [...new Set(byName.map((c) => c.category))].sort();
+
+/** The creature list sits on the left; once you pick one it tucks away and the render takes the whole window. */
+function setSidebar(open: boolean) {
+  app.dataset.sidebar = open ? "open" : "closed";
+  openButton.setAttribute("aria-expanded", String(open));
+}
+openButton.addEventListener("click", () => setSidebar(true));
+$("close-sidebar").addEventListener("click", () => setSidebar(false));
+$("scrim").addEventListener("click", () => setSidebar(false));
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") setSidebar(false);
+});
 
 function choose(c: Creature) {
   creature = c;
   seed = 0;
   resetView();
-  setMenu(false);
-  renderSiblings();
+  setSidebar(false);
   labels();
-}
-
-const creatureButton = (c: Creature) => {
-  const b = document.createElement("button");
-  b.textContent = c.name;
-  b.dataset.creature = c.id;
-  b.addEventListener("click", () => choose(c));
-  return b;
-};
-
-function setMenu(open: boolean) {
-  picker.hidden = !open;
-  toggle.setAttribute("aria-expanded", String(open));
-}
-toggle.addEventListener("click", () => setMenu(picker.hasAttribute("hidden")));
-
-/** Quick switch: the other creatures in the current category, always one tap away. */
-function renderSiblings() {
-  const group = byName.filter((c) => c.category === creature.category);
-  const head = document.createElement("p");
-  head.className = "group-title";
-  head.textContent = creature.category;
-  siblings.replaceChildren(head, ...group.map(creatureButton));
 }
 
 for (const cat of categories) {
@@ -169,10 +157,19 @@ for (const cat of categories) {
   const head = document.createElement("h2");
   head.className = "group-title";
   head.textContent = cat;
-  section.append(head, ...byName.filter((c) => c.category === cat).map(creatureButton));
+  const buttons = byName
+    .filter((c) => c.category === cat)
+    .map((c) => {
+      const b = document.createElement("button");
+      b.textContent = c.name;
+      b.dataset.creature = c.id;
+      b.addEventListener("click", () => choose(c));
+      return b;
+    });
+  section.append(head, ...buttons);
   picker.append(section);
 }
 
-renderSiblings();
+setSidebar(true);
 labels();
 requestAnimationFrame(tick);

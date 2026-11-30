@@ -15,4 +15,5 @@ body {
 h1 { margin: 0; font-size: 1.4rem; letter-spacing: 0.08em; text-transform: lowercase; }
 .sub, .name { margin: 0; color: var(--muted); font-size: 0.85rem; }
 
-.quote { margin: 0.6rem 0 0.2rem; max-width: 34rem; text-align: center; font-style: italic; font-size: 1rem; }
+.quote { margin: 0; max-width: 46rem; text-align: center; font-style: italic; font-size: 0.95rem; }
+.quote .name { font-style: normal; margin-left: 6px; }
