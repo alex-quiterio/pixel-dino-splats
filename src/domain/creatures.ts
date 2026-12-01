@@ -14,6 +14,7 @@ import { buildEagleCrow, EAGLE_PALETTES, EAGLE_VIEW, poseEagleCrow } from "@doma
 import { buildTRex } from "@domain/trex";
 import { buildVelociraptor, poseVelociraptor, RAPTOR_PALETTES, RAPTOR_VIEW } from "@domain/velociraptor";
 import { buildKitsune, KITSUNE_PALETTES, KITSUNE_VIEW, poseKitsune } from "@domain/kitsune";
+import { buildWillow, poseWillow, WILLOW_PALETTES, WILLOW_VIEW } from "@domain/willow";
 import { buildWitch, poseWitch, WITCH_PALETTES, WITCH_VIEW } from "@domain/witch";
 import { buildHalloween, HALLOWEEN_PALETTES, HALLOWEEN_VIEW, poseHalloween } from "@domain/halloween";
 
@@ -182,5 +183,16 @@ export const kitsune: Creature = {
   view: KITSUNE_VIEW,
 };
 
-export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune];
+export const willow: Creature = {
+  id: "willow",
+  category: "Scenes",
+  name: "Willow Pond",
+  quote: "I have stood perfectly still for forty minutes. The fish think I am a very tall, very judgmental reed.",
+  palettes: WILLOW_PALETTES,
+  build: buildWillow,
+  pose: poseWillow,
+  view: WILLOW_VIEW,
+};
+
+export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow];
 export const creatureById = (id: string): Creature => CREATURES.find((c) => c.id === id) ?? trex;

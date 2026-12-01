@@ -97,7 +97,7 @@ export function projectSplats(splats: readonly Splat[], R: Mat3, cam: Camera, mi
       v2 = r10 * q0[2] + r11 * q1[2] + r12 * q2[2];
     }
     const a = (u0 * u0 * s0 + u1 * u1 * s1 + u2 * u2 * s2) * k + LOW_PASS;
-    const b = (u0 * v0 * s0 + u1 * v1 * s1 + u2 * v2 * s2) * k;
+    const b = -(u0 * v0 * s0 + u1 * v1 * s1 + u2 * v2 * s2) * k; // negated: screen y points down
     const c = (v0 * v0 * s0 + v1 * v1 * s1 + v2 * v2 * s2) * k + LOW_PASS;
     const det = a * c - b * b;
     if (det <= 0) continue;

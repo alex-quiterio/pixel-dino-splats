@@ -94,3 +94,15 @@ test("a frame prepared for a strip only keeps splats that reach it, and draws th
   expect(strip.P.count).toBeLessThan(all);
   expect(Bun.deepEquals(rasterRows(strip, [40, 72]).data, full.slice(40 * 128 * 4, 72 * 128 * 4))).toBe(true);
 });
+
+test("a tilted stroke leans the same way on screen as in the world", () => {
+  const pal = PALETTES[0]!;
+  // a stroke rising to the right: its upper end must land up and to the right on screen (screen y points down)
+  const splats: Splat[] = [{ position: [0, 0, 0], scale: [2, 0.08, 0.08], color: pal.body[2]!, opacity: 1, rotation: quatAlong([1, 1, 0]) }];
+  const f = renderPixelFrame(splats, pal, { width: 64, height: 64, yaw: 0, pitch: 0, target: [0, 0, 0], span: 10 });
+  const lit = (x: number, y: number) => f.data[(y * 64 + x) * 4 + 3]! > 0;
+  expect(lit(38, 25)).toBe(true); // up-right
+  expect(lit(25, 38)).toBe(true); // down-left
+  expect(lit(38, 38)).toBe(false); // down-right
+  expect(lit(25, 25)).toBe(false); // up-left
+});
