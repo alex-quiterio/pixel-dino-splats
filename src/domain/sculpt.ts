@@ -1,6 +1,6 @@
 import type { Rgb } from "@domain/palette";
 import type { Rng } from "@domain/rng";
-import type { Splat } from "@domain/splat";
+import { quatAlong, type Splat } from "@domain/splat";
 import { dot, normalize, type Vec3 } from "@domain/vec3";
 
 const LIGHT = normalize([0.5, 0.8, 0.45]);
@@ -60,10 +60,29 @@ export function createSculptor(rng: Rng, initialDensity: number) {
     splats.push({ position, scale: [r, r * (opts.tall ?? 1), r], color, opacity: opts.opacity ?? 1, ...(opts.rig ? { rig: opts.rig } : {}) });
   }
 
+  /**
+   * One oriented splat drawn from `a` to `b`: a feather barb, a petal, a whisker, a blade of grass. `width` is
+   * its thickness, and `flat` (0..1) squashes it into a ribbon (rolled by `roll`) instead of a round rod.
+   */
+  function stroke(a: Vec3, b: Vec3, width: number, color: Rgb, opts: { flat?: number; roll?: number; opacity?: number; rig?: Rig } = {}): void {
+    const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const length = Math.hypot(d[0], d[1], d[2]);
+    if (length === 0) return dotAt(a, width, color, opts);
+    // the gaussian's 2-sigma ends land on a and b
+    splats.push({
+      position: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+      scale: [length / 4, width, width * (1 - (opts.flat ?? 0) * 0.85)],
+      rotation: quatAlong(d, opts.roll ?? 0),
+      color,
+      opacity: opts.opacity ?? 1,
+      ...(opts.rig ? { rig: opts.rig } : {}),
+    });
+  }
+
   /** Splats per unit of shell area from here on: spend detail where the eye lands. */
   const setDensity = (d: number) => {
     density = d;
   };
 
-  return { splats, shell, limb, dot: dotAt, setDensity };
+  return { splats, shell, limb, dot: dotAt, stroke, setDensity };
 }

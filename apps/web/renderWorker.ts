@@ -1,10 +1,9 @@
 /// <reference lib="webworker" />
 import { buildScene, type Scene } from "@application/buildScene";
-import { rasterRows, type PreparedFrame } from "@application/renderPixelFrame";
-import { prepareScene } from "@application/renderScene";
+import { renderScene } from "@application/renderScene";
 import { creatureById } from "@domain/creatures";
 
-/** One band of rows of one frame of one scene, from one viewpoint. */
+/** One strip of rows of one frame of one scene, from one viewpoint. */
 export interface BandRequest {
   readonly frame: number;
   readonly id: string;
@@ -22,21 +21,19 @@ export interface BandReply {
   readonly rows: readonly [number, number];
   readonly data: Uint8ClampedArray<ArrayBuffer>;
   readonly splats: number;
+  /** How long the strip took, so the page can size next frame's strips to even out the work. */
+  readonly ms: number;
 }
 
-// Rendering lives off the main thread. Several of these workers split each frame into bands; each one
-// poses, projects and sorts the frame once, then rasterises whatever bands it's handed from that.
+// Rendering lives off the main thread. Each frame, every worker in the pool gets one strip of rows: it poses
+// the scene, projects and sorts only the splats that reach its strip, then rasterises it.
 let scene: Scene | undefined;
-let prepared: { frame: number; f: PreparedFrame } | undefined;
 self.onmessage = (e: MessageEvent<BandRequest>) => {
+  const started = performance.now();
   const r = e.data;
-  if (!scene || scene.creature.id !== r.id || scene.seed !== r.seed) {
-    scene = buildScene(creatureById(r.id), r.seed);
-    prepared = undefined;
-  }
-  if (prepared?.frame !== r.frame) prepared = { frame: r.frame, f: prepareScene(scene, { size: r.size, yaw: r.yaw, pitch: r.pitch, zoom: r.zoom, t: r.t }) };
-  const band = rasterRows(prepared.f, r.rows);
+  if (!scene || scene.creature.id !== r.id || scene.seed !== r.seed) scene = buildScene(creatureById(r.id), r.seed);
+  const band = renderScene(scene, { size: r.size, yaw: r.yaw, pitch: r.pitch, zoom: r.zoom, t: r.t, rows: r.rows });
   const data = band.data as Uint8ClampedArray<ArrayBuffer>;
-  const reply: BandReply = { frame: r.frame, rows: r.rows, data, splats: scene.splats.length };
+  const reply: BandReply = { frame: r.frame, rows: r.rows, data, splats: scene.splats.length, ms: performance.now() - started };
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(reply, [data.buffer]);
 };

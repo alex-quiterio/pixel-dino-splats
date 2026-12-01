@@ -56,28 +56,55 @@ function showPixels(data: Uint8ClampedArray, s: number) {
   }
 }
 
-// A small pool of workers renders each frame in horizontal bands, in parallel. Idle workers pull the next
-// band off a queue (the busy middle of the picture doesn't hold everyone up), and the page only asks for
-// the next frame once every band of the last one has landed.
-const WORKERS = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+// A small pool of workers renders each frame in parallel, one horizontal strip each. A worker only projects
+// and sorts the splats that reach its strip, so a million-splat scene splits its whole cost, not just the
+// rasterising. Strips aren't equal: each frame they're resized from how long each worker took on the last
+// one, so the busy middle of the picture gets thin strips and the empty sky gets fat ones.
+const WORKERS = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
 /** Set by the build to the worker's content-hashed file name. */
 declare const RENDER_WORKER_URL: string;
 const workers = Array.from({ length: WORKERS }, () => new Worker(RENDER_WORKER_URL, { type: "module" }));
 let frameNo = 0;
-let job: { frame: number; size: number; queue: BandRequest[]; pending: number; pixels: Uint8ClampedArray<ArrayBuffer>; started: number } | undefined;
+let job: { frame: number; size: number; pending: number; pixels: Uint8ClampedArray<ArrayBuffer>; started: number; cost: { rows: readonly [number, number]; ms: number }[] } | undefined;
+/** Strip boundaries (WORKERS + 1 row numbers) for the current size, re-balanced every frame. */
+let cuts: number[] = [];
+const ALIGN = 16; // the renderer's tile size: strips that split a tile would bin it twice
+
+function evenCuts(s: number, parts: number) {
+  return Array.from({ length: parts + 1 }, (_, k) => Math.round((k * s) / parts / ALIGN) * ALIGN).map((c, k) => (k === parts ? s : Math.min(c, s)));
+}
+
+/** New cuts that give every worker the same share of last frame's measured time (cost assumed even within a strip). */
+function rebalance(s: number, cost: readonly { rows: readonly [number, number]; ms: number }[]) {
+  const density = new Float64Array(s);
+  for (const c of cost) {
+    const per = Math.max(c.ms, 0.05) / Math.max(1, c.rows[1] - c.rows[0]);
+    for (let y = c.rows[0]; y < c.rows[1]; y++) density[y] = per;
+  }
+  const total = density.reduce((a, b) => a + b, 0);
+  const next = [0];
+  let acc = 0;
+  for (let y = 0, k = 1; y < s && k < WORKERS; y++) {
+    acc += density[y]!;
+    if (acc >= (total * k) / WORKERS) {
+      next.push(Math.min(s, Math.max(next.at(-1)!, Math.round((y + 1) / ALIGN) * ALIGN)));
+      k++;
+    }
+  }
+  while (next.length < WORKERS) next.push(s);
+  next.push(s);
+  // move halfway towards the new cuts, so one noisy frame (a GC pause) can't send the strips swinging
+  cuts = cuts.map((c, k) => (k === 0 || k === WORKERS ? c : Math.round((c + next[k]!) / 2 / ALIGN) * ALIGN));
+}
 
 function startFrame(now: number) {
   const s = renderSize();
-  // Small frames aren't worth splitting; big ones get a few bands per worker so the load evens out.
-  const bands = s < 192 ? 1 : Math.min(WORKERS * 3, Math.ceil(s / 32));
+  const parts = s < 192 ? 1 : WORKERS; // small frames aren't worth splitting
+  if (cuts.length !== parts + 1 || cuts.at(-1) !== s) cuts = evenCuts(s, parts);
   const base: Omit<BandRequest, "rows"> = { frame: ++frameNo, id: creature.id, seed, size: s, yaw, pitch, zoom, t: now / 1000 };
-  const queue: BandRequest[] = [];
-  for (let k = 0; k < bands; k++) queue.push({ ...base, rows: [Math.round((k * s) / bands), Math.round(((k + 1) * s) / bands)] });
-  job = { frame: base.frame, size: s, queue, pending: bands, pixels: new Uint8ClampedArray(s * s * 4), started: performance.now() };
-  for (const w of workers) {
-    const next = job.queue.shift();
-    if (next) w.postMessage(next);
-  }
+  const strips = cuts.slice(1).map((to, k) => [cuts[k]!, to] as const).filter(([a, b]) => b > a);
+  job = { frame: base.frame, size: s, pending: strips.length, pixels: new Uint8ClampedArray(s * s * 4), started: performance.now(), cost: [] };
+  strips.forEach((rows, k) => workers[k]!.postMessage({ ...base, rows }));
 }
 
 function finishFrame(j: NonNullable<typeof job>, splats: number) {
@@ -87,13 +114,14 @@ function finishFrame(j: NonNullable<typeof job>, splats: number) {
   }
   ctx.putImageData(new ImageData(j.pixels, j.size, j.size), 0, 0);
   showPixels(j.pixels, j.size);
-  $("count").textContent = String(splats);
+  $("count").textContent = splats.toLocaleString();
   smoothMs = smoothMs * 0.8 + (performance.now() - j.started) * 0.2;
   const now = performance.now();
   if (Math.round(now / 500) !== lastMsTick) {
     lastMsTick = Math.round(now / 500);
     $("ms").textContent = `${Math.round(smoothMs)} ms/frame · ${WORKERS} workers`;
   }
+  if (cuts.length === WORKERS + 1) rebalance(j.size, j.cost);
   job = undefined;
 }
 
@@ -102,8 +130,7 @@ for (const w of workers) {
     const r = e.data;
     if (!job || r.frame !== job.frame) return;
     job.pixels.set(r.data, r.rows[0] * job.size * 4);
-    const next = job.queue.shift();
-    if (next) w.postMessage(next);
+    job.cost.push({ rows: r.rows, ms: r.ms });
     if (--job.pending === 0) finishFrame(job, r.splats);
   };
 }

@@ -24,7 +24,8 @@ export function encodePly(splats: readonly Splat[]): Uint8Array {
       ...s.color.map((c) => (c / 255 - 0.5) / SH_C0),
       Math.log(o / (1 - o)),
       ...s.scale.map(Math.log),
-      1, 0, 0, 0,
+      // y flip mirrors the scene, which negates the x and z parts of the rotation
+      ...(s.rotation ? [s.rotation[0], -s.rotation[1], s.rotation[2], -s.rotation[3]] : [1, 0, 0, 0]),
     ];
     for (const v of vals) {
       view.setFloat32(off, v, true);

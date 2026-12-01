@@ -11,7 +11,7 @@ export interface View {
   readonly rows?: readonly [number, number];
 }
 
-/** Pose the scene at time t and project it through the creature's own camera framing, ready to rasterise. */
+/** Pose the scene at time t and project it through the creature's own camera framing, ready to rasterise (only `rows`, if given). */
 export function prepareScene(scene: Scene, v: View): PreparedFrame {
   const { target, span, pitch } = scene.creature.view;
   return prepareFrame(scene.creature.pose(scene.splats, v.t), scene.palette, {
@@ -22,6 +22,7 @@ export function prepareScene(scene: Scene, v: View): PreparedFrame {
     zoom: v.zoom,
     target,
     span,
+    rows: v.rows,
   });
 }
 

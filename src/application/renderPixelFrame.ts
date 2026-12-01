@@ -18,7 +18,11 @@ export interface RenderOptions {
   /** World point at the centre of the frame, and how many world units the frame width spans. */
   readonly target?: readonly [number, number, number];
   readonly span?: number;
-  /** Only render rows [from, to) of the frame (to split one frame across workers). Defaults to all rows. */
+  /**
+   * Only render rows [from, to) of the frame (to split one frame across workers). Defaults to all rows.
+   * prepareFrame then drops splats that can't reach those rows, so a frame prepared for some rows can only
+   * rasterise rows inside them.
+   */
   readonly rows?: readonly [number, number];
 }
 
@@ -26,8 +30,10 @@ export interface RenderOptions {
 const OPAQUE = 1 / 255;
 /** Never look further out than 3 sigma: past that a gaussian adds nothing a palette can show. */
 const MAX_Q = 9;
-const TILE_BITS = 2;
+/** Tiles are 16x16: small enough that a tile's colour and light buffers stay in L1 cache. */
+const TILE_BITS = 4;
 const TILE = 1 << TILE_BITS;
+const TILE_PX = TILE * TILE;
 /** exp(-q/2) tabulated over 0..MAX_Q: the inner loop's only transcendental, now a lookup. */
 const GAUSS_RES = 512;
 const GAUSS = Float32Array.from({ length: MAX_Q * GAUSS_RES + 2 }, (_, i) => Math.exp((-0.5 * i) / GAUSS_RES));
@@ -64,6 +70,8 @@ export function prepareFrame(splats: readonly Splat[], palette: Palette, opts: R
     pixelsPerUnit: (width / (opts.span ?? 12.6)) * (opts.zoom ?? 1),
     width,
     height,
+    // one row of margin each side, which the outline pass reads
+    ...(opts.rows ? { rows: [Math.max(0, opts.rows[0] - 1), Math.min(height, opts.rows[1] + 1)] as const } : {}),
   };
   const P = projectSplats(splats, viewRotation(camera.yaw, camera.pitch), camera, OPAQUE);
   return { splats, palette, width, height, P, order: sortNearFirst(P) };
@@ -71,85 +79,13 @@ export function prepareFrame(splats: readonly Splat[], palette: Palette, opts: R
 
 /** Rasterise rows [from, to) of a prepared frame (all rows by default). */
 export function rasterRows(frame: PreparedFrame, rows?: readonly [number, number]): PixelFrame {
-  const { splats, palette, width, height, P, order } = frame;
+  const { palette, width, height } = frame;
   // A horizontal band of the frame, plus one row of margin each side so the outline is seamless across bands.
   const [r0, r1] = rows ?? [0, height];
   const e0 = Math.max(0, r0 - 1);
   const e1 = Math.min(height, r1 + 1);
   const bh = e1 - e0;
-
-  const rgb = new Float32Array(width * bh * 3);
-  const trans = new Float32Array(width * bh).fill(1); // light still getting through each pixel
-  // Coarse occlusion: count opaque pixels per 4x4 tile, so hidden splats and covered tiles are skipped wholesale.
-  const tw = (width + TILE - 1) >> TILE_BITS;
-  const th = (bh + TILE - 1) >> TILE_BITS;
-  const tileLeft = new Int32Array(tw * th); // pixels per tile still letting light through
-  for (let ty = 0; ty < th; ty++) {
-    for (let tx = 0; tx < tw; tx++) tileLeft[ty * tw + tx] = (Math.min(TILE, width - tx * TILE)) * (Math.min(TILE, bh - ty * TILE));
-  }
-  for (let k = 0; k < order.length; k++) {
-    const j = order[k]!;
-    const [A, B, C, op, px, py] = [P.a[j]!, P.b[j]!, P.c[j]!, P.opacity[j]!, P.x[j]!, P.y[j]!];
-    const q = Math.min(MAX_Q, 2 * Math.log(255 * op)); // beyond this, alpha < 1/255
-    if (q <= 0) continue;
-    // Walk only the rows and, per row, the columns inside the ellipse A dx^2 + 2B dx dy + C dy^2 <= q.
-    const shrink = Math.sqrt(q / MAX_Q);
-    const yr = P.ry[j]! * shrink;
-    const xr = P.rx[j]! * shrink;
-    const y0 = Math.max(e0, Math.ceil(py - yr - 0.5));
-    const y1 = Math.min(e1 - 1, Math.floor(py + yr - 0.5));
-    const bx0 = Math.max(0, Math.ceil(px - xr - 0.5));
-    const bx1 = Math.min(width - 1, Math.floor(px + xr - 0.5));
-    if (y0 > y1 || bx0 > bx1) continue;
-    // Fully hidden behind what's already drawn? Then this splat can't change a single pixel.
-    let visible = false;
-    for (let ty = (y0 - e0) >> TILE_BITS; ty <= (y1 - e0) >> TILE_BITS && !visible; ty++) {
-      for (let tx = bx0 >> TILE_BITS; tx <= bx1 >> TILE_BITS; tx++) {
-        if (tileLeft[ty * tw + tx]! > 0) {
-          visible = true;
-          break;
-        }
-      }
-    }
-    if (!visible) continue;
-    const [cr, cg, cb] = splats[P.source[j]!]!.color;
-    for (let y = y0; y <= y1; y++) {
-      const dy = y + 0.5 - py;
-      const disc = B * B * dy * dy - A * (C * dy * dy - q);
-      if (disc < 0) continue;
-      const root = Math.sqrt(disc);
-      const x0 = Math.max(0, Math.ceil(px + (-B * dy - root) / A - 0.5));
-      const x1 = Math.min(width - 1, Math.floor(px + (-B * dy + root) / A - 0.5));
-      const row = (y - e0) * width;
-      const tileRow = ((y - e0) >> TILE_BITS) * tw;
-      for (let x = x0; x <= x1; ) {
-        const tile = tileRow + (x >> TILE_BITS);
-        const tileEnd = Math.min(x1, (x | (TILE - 1)));
-        if (tileLeft[tile] === 0) {
-          x = tileEnd + 1; // the whole tile is already opaque
-          continue;
-        }
-        // q(dx) = A dx^2 + 2B dx dy + C dy^2, stepped one pixel at a time: q(dx+1) = q(dx) + A(2dx+1) + 2B dy
-        let dx = x + 0.5 - px;
-        let qx = A * dx * dx + 2 * B * dx * dy + C * dy * dy;
-        let step = A * (2 * dx + 1) + 2 * B * dy;
-        for (; x <= tileEnd; x++, qx += step, step += 2 * A, dx++) {
-          const i = row + x;
-          const t = trans[i]!;
-          if (t < OPAQUE || qx > q) continue;
-          const a = op * GAUSS[qx > 0 ? (qx * GAUSS_RES + 0.5) | 0 : 0]!;
-          const w = a * t;
-          const i3 = i * 3;
-          rgb[i3] = rgb[i3]! + cr * w;
-          rgb[i3 + 1] = rgb[i3 + 1]! + cg * w;
-          rgb[i3 + 2] = rgb[i3 + 2]! + cb * w;
-          const nt = t * (1 - a);
-          trans[i] = nt;
-          if (nt < OPAQUE) tileLeft[tile]!--;
-        }
-      }
-    }
-  }
+  const { rgb, trans } = blendBand(frame, e0, e1);
 
   // Quantise to the palette, hard-threshold alpha: this is what makes it pixel art.
   const { colors, isExtra, snap } = quantiser(palette);
@@ -157,8 +93,9 @@ export function rasterRows(frame: PreparedFrame, rows?: readonly [number, number
   const water = new Uint8Array(width * bh);
   const solid = (i: number) => trans[i]! <= 0.5;
   for (let i = 0; i < width * bh; i++) {
-    if (!solid(i)) continue;
-    const a = 1 - trans[i]!;
+    const tr = trans[i]!;
+    if (tr > 0.5) continue;
+    const a = 1 - tr;
     const ci = snap(rgb[i * 3]! / a, rgb[i * 3 + 1]! / a, rgb[i * 3 + 2]! / a);
     const c = colors[ci]!;
     data[i * 4] = c[0];
@@ -184,6 +121,158 @@ export function rasterRows(frame: PreparedFrame, rows?: readonly [number, number
   }
   if (e0 === r0 && e1 === r1) return { width, height: bh, data };
   return { width, height: r1 - r0, data: data.slice((r0 - e0) * width * 4, (r1 - e0) * width * 4) }; // drop the margin rows
+}
+
+/**
+ * Blend rows [e0, e1) the way GPU splatters do: bin splats into 16x16 tiles once, then finish one tile at a
+ * time in small cache-hot buffers, front to back, stopping a tile the moment every pixel in it is opaque.
+ *
+ * Tiles sit on a fixed grid anchored at the frame's top-left, and each pixel's maths doesn't depend on where
+ * a span starts, so a pixel sees the same splats in the same order with the same arithmetic in any band:
+ * bands rendered apart stitch into exactly the whole frame.
+ */
+function blendBand(frame: PreparedFrame, e0: number, e1: number): { rgb: Float32Array; trans: Float32Array } {
+  const { splats, width, P, order } = frame;
+  const bh = e1 - e0;
+  const rgb = new Float32Array(width * bh * 3);
+  const trans = new Float32Array(width * bh).fill(1); // light still getting through each pixel
+  const n = order.length;
+  const tilesX = (width + TILE - 1) >> TILE_BITS;
+  const tileY0 = e0 >> TILE_BITS;
+  const tilesY = ((e1 - 1) >> TILE_BITS) - tileY0 + 1;
+
+  // Pass 1: each splat's cutoff and the tiles its (cutoff-shrunk) ellipse box touches, inside this band.
+  const cut = new Float32Array(n);
+  const yrad = new Float32Array(n);
+  const box = new Int32Array(n * 4); // tx0, tx1, ty0, ty1 (ty relative to tileY0); tx0 > tx1 means "skip"
+  const counts = new Uint32Array(tilesX * tilesY + 1);
+  for (let k = 0; k < n; k++) {
+    const j = order[k]!;
+    const op = P.opacity[j]!;
+    const q = Math.min(MAX_Q, 2 * Math.log(255 * op)); // beyond this, alpha < 1/255
+    box[k * 4] = 1;
+    box[k * 4 + 1] = 0;
+    if (q <= 0) continue;
+    const shrink = Math.sqrt(q / MAX_Q);
+    const yr = P.ry[j]! * shrink;
+    const xr = P.rx[j]! * shrink;
+    const px = P.x[j]!;
+    const py = P.y[j]!;
+    const y0 = Math.max(e0, Math.ceil(py - yr - 0.5));
+    const y1 = Math.min(e1 - 1, Math.floor(py + yr - 0.5));
+    const x0 = Math.max(0, Math.ceil(px - xr - 0.5));
+    const x1 = Math.min(width - 1, Math.floor(px + xr - 0.5));
+    if (y0 > y1 || x0 > x1) continue;
+    cut[k] = q;
+    yrad[k] = yr;
+    const tx0 = x0 >> TILE_BITS;
+    const tx1 = x1 >> TILE_BITS;
+    const ty0 = (y0 >> TILE_BITS) - tileY0;
+    const ty1 = (y1 >> TILE_BITS) - tileY0;
+    box[k * 4] = tx0;
+    box[k * 4 + 1] = tx1;
+    box[k * 4 + 2] = ty0;
+    box[k * 4 + 3] = ty1;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) counts[ty * tilesX + tx]!++;
+  }
+  // Pass 2: per-tile lists, filled in sorted order, so each list is already nearest first.
+  let total = 0;
+  for (let t = 0; t < tilesX * tilesY; t++) {
+    const c = counts[t]!;
+    counts[t] = total;
+    total += c;
+  }
+  counts[tilesX * tilesY] = total;
+  const cursor = counts.slice();
+  const lists = new Uint32Array(total);
+  for (let k = 0; k < n; k++) {
+    const tx0 = box[k * 4]!;
+    const tx1 = box[k * 4 + 1]!;
+    if (tx0 > tx1) continue;
+    const ty0 = box[k * 4 + 2]!;
+    const ty1 = box[k * 4 + 3]!;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) lists[cursor[ty * tilesX + tx]!++] = k;
+  }
+
+  // Pass 3: finish each tile in its own small buffers.
+  const tRgb = new Float32Array(TILE_PX * 3);
+  const tTrans = new Float32Array(TILE_PX);
+  const rowOpen = new Int32Array(TILE); // per tile row: pixels still letting light through
+  for (let ty = 0; ty < tilesY; ty++) {
+    const top = Math.max(e0, (ty + tileY0) << TILE_BITS);
+    const bottom = Math.min(e1 - 1, ((ty + tileY0) << TILE_BITS) + TILE - 1);
+    const tileTop = (ty + tileY0) << TILE_BITS;
+    for (let tx = 0; tx < tilesX; tx++) {
+      const t = ty * tilesX + tx;
+      const from = counts[t]!;
+      const to = counts[t + 1]!;
+      if (from === to) continue;
+      const left = tx << TILE_BITS;
+      const right = Math.min(width - 1, left + TILE - 1);
+      let open = (bottom - top + 1) * (right - left + 1); // pixels still letting light through
+      tRgb.fill(0);
+      tTrans.fill(1);
+      rowOpen.fill(0);
+      for (let y = top; y <= bottom; y++) rowOpen[y - tileTop] = right - left + 1;
+      for (let l = from; l < to && open > 0; l++) {
+        const k = lists[l]!;
+        const j = order[k]!;
+        const A = P.a[j]!;
+        const B = P.b[j]!;
+        const C = P.c[j]!;
+        const op = P.opacity[j]!;
+        const px = P.x[j]!;
+        const py = P.y[j]!;
+        const q = cut[k]!;
+        const yr = yrad[k]!;
+        const y0 = Math.max(top, Math.ceil(py - yr - 0.5));
+        const y1 = Math.min(bottom, Math.floor(py + yr - 0.5));
+        const color = splats[P.source[j]!]!.color;
+        const cr = color[0];
+        const cg = color[1];
+        const cb = color[2];
+        for (let y = y0; y <= y1; y++) {
+          if (rowOpen[y - tileTop] === 0) continue; // this row of the tile is already opaque
+          const dy = y + 0.5 - py;
+          const disc = B * B * dy * dy - A * (C * dy * dy - q);
+          if (disc < 0) continue;
+          const root = Math.sqrt(disc);
+          const x0 = Math.max(left, Math.ceil(px + (-B * dy - root) / A - 0.5));
+          const x1 = Math.min(right, Math.floor(px + (-B * dy + root) / A - 0.5));
+          const bdy = 2 * B * dy;
+          const cdy = C * dy * dy;
+          const row = (y - tileTop) << TILE_BITS;
+          for (let x = x0; x <= x1; x++) {
+            const i = row + x - left;
+            const tr = tTrans[i]!;
+            if (tr < OPAQUE) continue;
+            const dx = x + 0.5 - px;
+            const qx = (A * dx + bdy) * dx + cdy;
+            if (qx > q) continue;
+            const a = op * GAUSS[qx > 0 ? (qx * GAUSS_RES + 0.5) | 0 : 0]!;
+            const w = a * tr;
+            const i3 = i * 3;
+            tRgb[i3] = tRgb[i3]! + cr * w;
+            tRgb[i3 + 1] = tRgb[i3 + 1]! + cg * w;
+            tRgb[i3 + 2] = tRgb[i3 + 2]! + cb * w;
+            const nt = tr * (1 - a);
+            tTrans[i] = nt;
+            if (nt < OPAQUE) {
+              open--;
+              rowOpen[y - tileTop]!--;
+            }
+          }
+        }
+      }
+      for (let y = top; y <= bottom; y++) {
+        const src = (y - tileTop) << TILE_BITS;
+        const dst = (y - e0) * width + left;
+        trans.set(tTrans.subarray(src, src + right - left + 1), dst);
+        rgb.set(tRgb.subarray(src * 3, (src + right - left + 1) * 3), dst * 3);
+      }
+    }
+  }
+  return { rgb, trans };
 }
 
 /**
@@ -232,15 +321,39 @@ function quantiser(palette: Palette): Quantiser {
   if (hit) return hit;
   const colors = paletteColors(palette);
   const isExtra = new Uint8Array(colors.map((c) => (palette.extras.some((e) => e[0] === c[0] && e[1] === c[1] && e[2] === c[2]) ? 1 : 0)));
-  const memo = new Map<number, number>();
+  // Open-addressed hash table on typed arrays: a frame snaps ~1M pixels, and a Map lookup per pixel showed up.
+  let size = 1 << 14;
+  let keys = new Int32Array(size).fill(-1);
+  let vals = new Uint8Array(size);
+  let used = 0;
+  const slot = (key: number) => {
+    let h = Math.imul(key, 0x9e3779b1) >>> (32 - Math.log2(size));
+    while (keys[h] !== -1 && keys[h] !== key) h = (h + 1) & (size - 1);
+    return h;
+  };
   const snap = (r: number, g: number, b: number) => {
-    const [ri, gi, bi] = [Math.round(r), Math.round(g), Math.round(b)];
+    const ri = Math.round(r);
+    const gi = Math.round(g);
+    const bi = Math.round(b);
     const key = (Math.min(511, Math.max(0, ri)) << 18) | (Math.min(511, Math.max(0, gi)) << 9) | Math.min(511, Math.max(0, bi));
-    let ci = memo.get(key);
-    if (ci === undefined) {
-      ci = colors.indexOf(nearestColor(colors, ri, gi, bi));
-      memo.set(key, ci);
+    let h = slot(key);
+    if (keys[h] === key) return vals[h]!;
+    const ci = colors.indexOf(nearestColor(colors, ri, gi, bi));
+    if (++used * 2 > size) {
+      const [oldKeys, oldVals] = [keys, vals];
+      size *= 2;
+      keys = new Int32Array(size).fill(-1);
+      vals = new Uint8Array(size);
+      for (let i = 0; i < oldKeys.length; i++) {
+        if (oldKeys[i] === -1) continue;
+        const s2 = slot(oldKeys[i]!);
+        keys[s2] = oldKeys[i]!;
+        vals[s2] = oldVals[i]!;
+      }
+      h = slot(key);
     }
+    keys[h] = key;
+    vals[h] = ci;
     return ci;
   };
   const q = { colors, isExtra, snap };
