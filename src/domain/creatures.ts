@@ -15,6 +15,7 @@ import { buildTRex } from "@domain/trex";
 import { buildVelociraptor, poseVelociraptor, RAPTOR_PALETTES, RAPTOR_VIEW } from "@domain/velociraptor";
 import { buildKitsune, KITSUNE_PALETTES, KITSUNE_VIEW, poseKitsune } from "@domain/kitsune";
 import { buildWillow, poseWillow, WILLOW_PALETTES, WILLOW_VIEW } from "@domain/willow";
+import { ANUBIS_SET_PALETTES, ANUBIS_SET_VIEW, buildAnubisSet, poseAnubisSet } from "@domain/anubisSet";
 import { buildWitch, poseWitch, WITCH_PALETTES, WITCH_VIEW } from "@domain/witch";
 import { buildHalloween, HALLOWEEN_PALETTES, HALLOWEEN_VIEW, poseHalloween } from "@domain/halloween";
 
@@ -194,5 +195,16 @@ export const willow: Creature = {
   view: WILLOW_VIEW,
 };
 
-export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow];
+export const anubis: Creature = {
+  id: "anubis",
+  category: "Myth",
+  name: "Anubis & Set",
+  quote: "I weigh hearts against a feather for a living. He keeps asking if he can weigh his brother. The answer is still no.",
+  palettes: ANUBIS_SET_PALETTES,
+  build: buildAnubisSet,
+  pose: poseAnubisSet,
+  view: ANUBIS_SET_VIEW,
+};
+
+export const CREATURES: readonly Creature[] = [trex, squid, stag, cats, elephant, stegosaurus, dragon, velociraptor, halloween, penrose, torus, mobius, eagle, witch, kitsune, willow, anubis];
 export const creatureById = (id: string): Creature => CREATURES.find((c) => c.id === id) ?? trex;
